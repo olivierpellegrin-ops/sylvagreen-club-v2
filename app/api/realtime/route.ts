@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { sessionRevision } from "@/lib/realtime";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 
 // Endpoint temps réel (étude du 02/12, décisions D1 + D4) : SSE
 // maison, aucun service tiers. Le client (EventSource, reconnexion
@@ -29,9 +30,20 @@ export async function GET(request: Request): Promise<Response> {
     return new Response("Non authentifié.", { status: 401 });
   }
 
+  // Durcissement bêta (phase 3) : brider les ouvertures de stream et
+  // le repli polling par utilisateur (un client légitime ouvre ~6
+  // flux/heure par sa reconnexion native toutes les 280 s ; un abus
+  // est une rafale).
+  if (!rateLimit("sse:" + sessionId + ":" + clientIp(request), 20, 60_000)) {
+    return new Response("Trop de connexions temps réel.", { status: 429 });
+  }
+
   // Repli polling : une seule lecture JSON, pas de stream.
   const url = new URL(request.url);
   if (url.searchParams.get("mode") === "poll") {
+    if (!rateLimit("poll:" + sessionId, 30, 60_000)) {
+      return new Response("Trop de requêtes.", { status: 429 });
+    }
     const revision = await sessionRevision(sessionId);
     return Response.json({ sessionId, revision });
   }

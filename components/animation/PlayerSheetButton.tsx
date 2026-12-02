@@ -68,7 +68,7 @@ export default function PlayerSheetButton({
             <dd>{sheet.email}</dd>
             <dt>Téléphone</dt>
             <dd>
-              {sheet.phone ? sheet.phone : "à renseigner pour les SMS (mode réel)"}
+              {sheet.phone ? sheet.phone : "à renseigner pour les SMS (mode actif)"}
             </dd>
             <dt>Entré dans le club</dt>
             <dd>{dateFr(sheet.createdAt)}</dd>

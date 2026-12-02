@@ -9,7 +9,7 @@ import { togglePreferenceAction } from "./actions";
 
 // Onglet « Paramètres » (maquette FO-7) : compte de l'investisseur
 // (coordonnées réelles, sessions jouées, consentement), mode de
-// l'application (simulation ; mode réel verrouillé derrière les
+// l'application (simulation ; mode actif verrouillé derrière les
 // critères d'apprentissage et les habilitations) et paramètres
 // d'utilisation persistés sur le compte (brique S8). Les envois
 // email qui liront ces préférences arrivent avec la brique T1.
@@ -51,7 +51,7 @@ export default async function ParametresPage() {
     include: { deal: true },
   });
 
-  // Critères d'apprentissage du mode réel (maquette FO-7), calculés
+  // Critères d'apprentissage du mode actif (maquette FO-7), calculés
   // depuis l'état réel du compte. « Prendre en main le catalogue »
   // n'est pas traçable clic à clic : il est validé dès qu'une étape
   // a été résolue ou qu'une position a été prise.
@@ -106,7 +106,7 @@ export default async function ParametresPage() {
           <dd>{user.name ?? ""}</dd>
           <dt>Email (confirmations &amp; reportings)</dt>
           <dd>{user.email}</dd>
-          <dt>Téléphone (SMS — requis en mode réel)</dt>
+          <dt>Téléphone (SMS — requis en mode actif)</dt>
           <dd>
             {account?.phone ? (
               account.phone
@@ -134,9 +134,9 @@ export default async function ParametresPage() {
       <div className="card">
         <h2 className="card-t">Mode de l&apos;application</h2>
         <div className="mode-row on">● Simulation (mode par défaut)</div>
-        <div className="mode-row locked">🔒 Mode réel</div>
+        <div className="mode-row locked">🔒 Mode actif</div>
         <div className="encadre" style={{ margin: "10px 0 12px" }}>
-          <b>Prêt pour le mode réel : {doneCount}/5 critères</b> — le mode
+          <b>Prêt pour le mode actif : {doneCount}/5 critères</b> — le mode
           réel s&apos;ouvrira quand tous les critères d&apos;apprentissage
           seront validés <b>et</b> les habilitations obtenues (invitation
           SylvaGreen).
@@ -182,14 +182,14 @@ export default async function ParametresPage() {
         <div className="pref-row">
           <span>Notifications SMS (nouvelles affaires, clôtures)</span>
           <button type="button" className="tg off" disabled>
-            Mode réel
+            Mode actif
           </button>
         </div>
         <p className="muted small" style={{ margin: "10px 0 0" }}>
           D&apos;autres paramètres seront ajoutés au fil des versions
           (affichage, confidentialité du prénom dans les classements,
           etc.). Les envois email partiront avec la brique T1 ; les
-          notifications SMS attendent le mode réel.
+          notifications SMS attendent le mode actif.
         </p>
         <p className="muted small" style={{ margin: "6px 0 0" }}>
           Simulation pédagogique · montants fictifs · aucune donnée
