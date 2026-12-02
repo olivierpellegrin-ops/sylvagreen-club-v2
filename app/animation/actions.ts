@@ -1,0 +1,138 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import { openStepOf } from "@/lib/orders";
+import { resetSimulation, resolveCurrentStep } from "@/lib/simulation";
+
+// Actions du cockpit animateur (briques S5 puis S9a). Barrière niveau 2
+// de la spec §3.2 bis : la validation explicite de l'animateur est le
+// seul déclencheur du calcul global d'une étape ; le forçage de fin
+// d'étape considère les joueurs sans statut comme « je passe »
+// (maquette BO-8) ; la révélation d'un événement scénarisé maîtrise
+// le suspense (spec §4.3 vue Affaires) ; le chrono de pause rythme
+// les temps de saisie.
+
+const CHRONO_PAUSE_SECONDS = 600; // pause de jeu : 10 minutes
+
+async function requireAnimatorSession(): Promise<{ sessionId: string }> {
+  const session = await auth();
+  const role = session?.user?.role;
+  if (!session?.user?.sessionId || (role !== "ANIMATOR" && role !== "ADMIN")) {
+    throw new Error("Action réservée à l'animateur de la session.");
+  }
+  return { sessionId: session.user.sessionId };
+}
+
+export async function validateCurrentStepAction(): Promise<void> {
+  const { sessionId } = await requireAnimatorSession();
+  await resolveCurrentStep(sessionId);
+  revalidatePath("/animation");
+  revalidatePath("/");
+}
+
+// Forçage de fin d'étape (maquette BO-8) : les joueurs qui n'ont rendu
+// aucun jeton au jalon courant (PENDING ou sans statut) passent à
+// « je passe » — les paniers déjà confirmés et les positions prises
+// ne sont pas touchés. La barrière affiche alors N/N et l'animateur
+// garde la main pour valider (ou non) le calcul.
+export async function forceEndOfStepAction(): Promise<void> {
+  const { sessionId } = await requireAnimatorSession();
+  const clubSession = await prisma.clubSession.findUnique({
+    where: { id: sessionId },
+    include: { sessionSteps: true },
+  });
+  if (!clubSession) {
+    throw new Error("Session introuvable.");
+  }
+  const step = openStepOf(clubSession.sessionSteps);
+  if (step === null) {
+    throw new Error("Aucune étape ouverte.");
+  }
+
+  await prisma.playerStep.updateMany({
+    where: {
+      membership: { sessionId },
+      step,
+      status: "PENDING",
+    },
+    data: { status: "PASSED" },
+  });
+
+  // Joueurs sans ligne de statut sur ce jalon (jamais entrés en
+  // saisie) : création directe en « je passe ».
+  const existing = await prisma.playerStep.findMany({
+    where: { membership: { sessionId }, step },
+    select: { membershipId: true },
+  });
+  const withStep = new Set(existing.map((row) => row.membershipId));
+  const memberships = await prisma.membership.findMany({
+    where: { sessionId },
+    select: { id: true },
+  });
+  const missing = memberships.filter((m) => !withStep.has(m.id));
+  if (missing.length > 0) {
+    await prisma.playerStep.createMany({
+      data: missing.map((m) => ({
+        membershipId: m.id,
+        step,
+        status: "PASSED" as const,
+      })),
+    });
+  }
+
+  revalidatePath("/animation");
+  revalidatePath("/animation/projection");
+  revalidatePath("/");
+}
+
+export async function revealEventAction(eventId: string): Promise<void> {
+  const { sessionId } = await requireAnimatorSession();
+  const event = await prisma.gameEvent.findUnique({
+    where: { id: eventId },
+    include: { deal: true },
+  });
+  if (!event || event.deal.sessionId !== sessionId) {
+    throw new Error("Événement inconnu dans cette session.");
+  }
+  await prisma.gameEvent.update({
+    where: { id: event.id },
+    data: { isRevealed: true },
+  });
+  revalidatePath("/animation");
+  revalidatePath("/");
+}
+
+export async function startChronoAction(): Promise<void> {
+  const { sessionId } = await requireAnimatorSession();
+  await prisma.clubSession.update({
+    where: { id: sessionId },
+    data: { stepEndsAt: new Date(Date.now() + CHRONO_PAUSE_SECONDS * 1000) },
+  });
+  revalidatePath("/animation");
+  revalidatePath("/");
+}
+
+export async function stopChronoAction(): Promise<void> {
+  const { sessionId } = await requireAnimatorSession();
+  await prisma.clubSession.update({
+    where: { id: sessionId },
+    data: { stepEndsAt: null },
+  });
+  revalidatePath("/animation");
+  revalidatePath("/");
+}
+
+// Réinitialisation de la simulation (outil de démonstration) : remet
+// la partie à zéro — jalons réouverts, trésoreries à l'enveloppe de
+// départ, positions et journal effacés, événements re-masqués — pour
+// rejouer une session complète. Réservée à l'animateur.
+export async function resetSimulationAction(): Promise<void> {
+  const { sessionId } = await requireAnimatorSession();
+  await resetSimulation(sessionId);
+  revalidatePath("/animation");
+  revalidatePath("/");
+  revalidatePath("/portefeuille");
+}

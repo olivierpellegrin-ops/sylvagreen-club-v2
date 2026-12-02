@@ -1,0 +1,382 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+
+import { z } from "zod";
+
+import { auth } from "@/lib/auth";
+import { prisma } from "@/lib/db";
+import {
+  buildStandardSchedule,
+  standardPartCents,
+} from "@/lib/engine/schedule";
+
+// Action de l'éditeur d'affaires (maquette BO-10) : crée une affaire
+// complète dans la session — carte d'identité, calibrage, échéancier
+// standard généré par le moteur et script d'événements optionnel
+// (jusqu'à trois transformations épinglées sur l'échéancier).
+// Réservée à l'animateur ; une affaire d'apparition au jalon courant
+// est immédiatement souscriptible, une affaire d'un jalon futur
+// reste PROGRAMMED (le moteur l'ouvrira le moment venu, brique S7b).
+
+async function requireAnimatorSessionId(): Promise<string> {
+  const session = await auth();
+  const role = session?.user?.role;
+  if (!session?.user?.sessionId || (role !== "ANIMATOR" && role !== "ADMIN")) {
+    throw new Error("Action réservée à l'animateur de la session.");
+  }
+  return session.user.sessionId;
+}
+
+const dealSchema = z.object({
+  name: z.string().trim().min(3, "Nom de l'affaire requis."),
+  beneficiary: z.string().trim().min(3, "Bénéficiaire requis."),
+  activityDescription: z.string().trim(),
+  assetDescription: z.string().trim(),
+  type: z.enum(["CREDIT_BAIL", "CAPITAL", "PRET_PARTICIPATIF"]),
+  credibilityNote: z.coerce.number().int().min(0).max(20),
+  riskProfile: z.enum(["A", "B", "C"]),
+  // Montant saisi en euros : équipement HT (crédit-bail) ou levée /
+  // prêt (capital, participatif).
+  amountEuros: z.coerce.number().positive().max(100_000_000),
+  expectedTriPercent: z.coerce.number().min(0).max(60),
+  durationMonths: z.coerce.number().int().min(12).max(360),
+  appearAtStep: z.coerce.number().int().min(0).max(4),
+});
+
+const eventSchema = z.object({
+  anchorMonth: z.coerce.number().int().min(0).max(360),
+  type: z.enum(["RETARD", "DEFAUT", "SINISTRE", "SUCCES", "SORTIE"]),
+  label: z.string().trim().min(3),
+  transformation: z.enum(["DELAY", "SUSPEND", "REDUCE", "INCREASE", "CLOSE"]),
+  transformationParam: z.coerce.number().int().min(0).max(120).nullable(),
+});
+
+// Un événement n'est créé que si l'animateur a choisi un type ET
+// rempli un libellé ; la transformation DELAY demande un paramètre
+// (mois), les autres l'acceptent (pourcentage, ou aucun).
+function parseEvent(
+  formData: FormData,
+  index: number
+): z.infer<typeof eventSchema> | null {
+  const type = formData.get(`ev${index}Type`);
+  const label = formData.get(`ev${index}Label`);
+  if (typeof type !== "string" || type === "" || typeof label !== "string" || label.trim() === "") {
+    return null;
+  }
+  const paramRaw = formData.get(`ev${index}Param`);
+  const parsed = eventSchema.safeParse({
+    anchorMonth: formData.get(`ev${index}Anchor`),
+    type,
+    label,
+    transformation: formData.get(`ev${index}Transform`),
+    transformationParam:
+      typeof paramRaw === "string" && paramRaw.trim() !== ""
+        ? paramRaw
+        : null,
+  });
+  return parsed.success ? parsed.data : null;
+}
+
+export async function createDealAction(formData: FormData): Promise<void> {
+  const sessionId = await requireAnimatorSessionId();
+
+  const parsed = dealSchema.safeParse({
+    name: formData.get("name"),
+    beneficiary: formData.get("beneficiary"),
+    activityDescription: formData.get("activityDescription") ?? "",
+    assetDescription: formData.get("assetDescription") ?? "",
+    type: formData.get("type"),
+    credibilityNote: formData.get("credibilityNote"),
+    riskProfile: formData.get("riskProfile"),
+    amountEuros: formData.get("amountEuros"),
+    expectedTriPercent: formData.get("expectedTriPercent"),
+    durationMonths: formData.get("durationMonths"),
+    appearAtStep: formData.get("appearAtStep"),
+  });
+  if (!parsed.success) {
+    redirect("/animation/affaires/editeur?statut=invalide");
+  }
+  const input = parsed.data;
+  const isCoupDeCoeur = formData.get("isCoupDeCoeur") !== null;
+
+  // Calibrage moteur (convention S5) : en crédit-bail, le montant
+  // souscrit est l'acompte du montage (10 % de l'équipement) ; en
+  // capital ou participatif, c'est la levée ou le prêt saisi.
+  const targetAmountCents = Math.round(
+    input.type === "CREDIT_BAIL"
+      ? input.amountEuros * 10
+      : input.amountEuros * 100
+  );
+  const partPerSubscriberCents = standardPartCents(targetAmountCents);
+
+  const schedule = buildStandardSchedule({
+    type: input.type,
+    targetAmountCents,
+    expectedTriPercent: input.expectedTriPercent,
+    durationMonths: input.durationMonths,
+  });
+  if (schedule.length === 0) {
+    redirect("/animation/affaires/editeur?statut=invalide");
+  }
+
+  // Une affaire d'apparition au jalon courant (ou passé) est ouverte
+  // immédiatement ; une affaire d'un jalon futur reste programmée.
+  const openStep = await prisma.sessionStep.findFirst({
+    where: { sessionId, status: "OPEN" },
+    orderBy: { step: "asc" },
+  });
+  const status =
+    openStep !== null && input.appearAtStep <= openStep.step
+      ? ("OPEN" as const)
+      : ("PROGRAMMED" as const);
+
+  const events = [1, 2, 3]
+    .map((index) => parseEvent(formData, index))
+    .filter((event): event is z.infer<typeof eventSchema> => event !== null);
+
+  await prisma.$transaction(async (tx) => {
+    const deal = await tx.deal.create({
+      data: {
+        sessionId,
+        name: input.name,
+        beneficiary: input.beneficiary,
+        activityDescription: input.activityDescription,
+        assetDescription: input.assetDescription,
+        type: input.type,
+        isCoupDeCoeur,
+        credibilityNote: input.credibilityNote,
+        riskProfile: input.riskProfile,
+        targetAmountCents,
+        partPerSubscriberCents,
+        expectedTriPercent: input.expectedTriPercent,
+        durationMonths: input.durationMonths,
+        appearAtStep: input.appearAtStep,
+        status,
+      },
+    });
+    await tx.scheduleEntry.createMany({
+      data: schedule.map((entry) => ({ ...entry, dealId: deal.id })),
+    });
+    if (events.length > 0) {
+      await tx.gameEvent.createMany({
+        data: events.map((event) => ({
+          dealId: deal.id,
+          anchorMonth: event.anchorMonth,
+          type: event.type,
+          label: event.label,
+          transformation: event.transformation,
+          transformationParam: event.transformationParam,
+        })),
+      });
+    }
+  });
+
+  revalidatePath("/animation/affaires");
+  revalidatePath("/animation");
+  revalidatePath("/");
+  redirect("/animation/affaires");
+}
+
+// Édition d'une affaire PROGRAMMÉE (passe S10n, retour d'Olivier :
+// « les affaires doivent pouvoir être éditées si elles ne sont pas
+// encore passées ») : tant qu'une affaire n'est pas apparue au
+// catalogue, l'animateur peut corriger sa carte d'identité, son
+// calibrage et son script d'événements depuis l'éditeur prérempli
+// (?id=…). L'échéancier standard est REGENERÉ (le calibrage change
+// les acomptes et les loyers) et les événements sont REMPLACÉS.
+// Une affaire déjà passée (OPEN, CLOSED) garde son échéancier : des
+// positions vivent dessus, le réécrire réécrirait l'histoire du
+// journal de trésorerie.
+export async function updateDealAction(
+  dealId: string,
+  formData: FormData
+): Promise<void> {
+  const sessionId = await requireAnimatorSessionId();
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+  });
+  if (!deal || deal.sessionId !== sessionId) {
+    throw new Error("Affaire inconnue dans cette session.");
+  }
+  if (deal.status !== "PROGRAMMED") {
+    throw new Error(
+      "Seule une affaire pas encore passée (programmée) peut être éditée."
+    );
+  }
+
+  const parsed = dealSchema.safeParse({
+    name: formData.get("name"),
+    beneficiary: formData.get("beneficiary"),
+    activityDescription: formData.get("activityDescription") ?? "",
+    assetDescription: formData.get("assetDescription") ?? "",
+    type: formData.get("type"),
+    credibilityNote: formData.get("credibilityNote"),
+    riskProfile: formData.get("riskProfile"),
+    amountEuros: formData.get("amountEuros"),
+    expectedTriPercent: formData.get("expectedTriPercent"),
+    durationMonths: formData.get("durationMonths"),
+    appearAtStep: formData.get("appearAtStep"),
+  });
+  if (!parsed.success) {
+    redirect("/animation/affaires/editeur?statut=invalide");
+  }
+  const input = parsed.data;
+  const isCoupDeCoeur = formData.get("isCoupDeCoeur") !== null;
+
+  // Calibrage moteur (convention S5) : en crédit-bail, le montant
+  // souscrit est l'acompte du montage (10 % de l'équipement) ; en
+  // capital ou participatif, c'est la levée ou le prêt saisi.
+  const targetAmountCents = Math.round(
+    input.type === "CREDIT_BAIL"
+      ? input.amountEuros * 10
+      : input.amountEuros * 100
+  );
+  const partPerSubscriberCents = standardPartCents(targetAmountCents);
+
+  const schedule = buildStandardSchedule({
+    type: input.type,
+    targetAmountCents,
+    expectedTriPercent: input.expectedTriPercent,
+    durationMonths: input.durationMonths,
+  });
+  if (schedule.length === 0) {
+    redirect("/animation/affaires/editeur?statut=invalide");
+  }
+
+  // Statut recalculé comme à la création : une affaire dont
+  // l'apparition est ramenée au jalon courant entre immédiatement au
+  // catalogue, une apparition différée la maintient programmée.
+  const openStep = await prisma.sessionStep.findFirst({
+    where: { sessionId, status: "OPEN" },
+    orderBy: { step: "asc" },
+  });
+  const status =
+    openStep !== null && input.appearAtStep <= openStep.step
+      ? ("OPEN" as const)
+      : ("PROGRAMMED" as const);
+
+  const events = [1, 2, 3]
+    .map((index) => parseEvent(formData, index))
+    .filter((event): event is z.infer<typeof eventSchema> => event !== null);
+
+  await prisma.$transaction(async (tx) => {
+    await tx.deal.update({
+      where: { id: deal.id },
+      data: {
+        name: input.name,
+        beneficiary: input.beneficiary,
+        activityDescription: input.activityDescription,
+        assetDescription: input.assetDescription,
+        type: input.type,
+        isCoupDeCoeur,
+        credibilityNote: input.credibilityNote,
+        riskProfile: input.riskProfile,
+        targetAmountCents,
+        partPerSubscriberCents,
+        expectedTriPercent: input.expectedTriPercent,
+        durationMonths: input.durationMonths,
+        appearAtStep: input.appearAtStep,
+        status,
+      },
+    });
+    // Échéancier regénéré et script d'événements remplacé : une
+    // affaire programmée n'a ni positions ni journal, tout peut être
+    // réécrit sans toucher à l'histoire.
+    await tx.scheduleEntry.deleteMany({ where: { dealId: deal.id } });
+    await tx.scheduleEntry.createMany({
+      data: schedule.map((entry) => ({ ...entry, dealId: deal.id })),
+    });
+    await tx.gameEvent.deleteMany({ where: { dealId: deal.id } });
+    if (events.length > 0) {
+      await tx.gameEvent.createMany({
+        data: events.map((event) => ({
+          dealId: deal.id,
+          anchorMonth: event.anchorMonth,
+          type: event.type,
+          label: event.label,
+          transformation: event.transformation,
+          transformationParam: event.transformationParam,
+        })),
+      });
+    }
+  });
+
+  revalidatePath("/animation/affaires");
+  revalidatePath("/animation");
+  revalidatePath("/");
+  redirect("/animation/affaires");
+}
+
+// Clôture FORCÉE par l'animateur (passe S10l, retour tablette
+// d'Olivier 01/12) : dans la vraie vie, une levée de capital a une
+// deadline — les 20 % que personne n'a pris restent à la charge du
+// client, l'affaire est bouclée au niveau atteint. L'animateur
+// ferme l'affaire à son pourcentage ACTUEL : plus aucune
+// souscription ni complément possible, les positions existantes
+// gardent leurs droits (flux et gains au prorata de leur part).
+// Une affaire fermée sous 100 % est signalée « close · forcée » ;
+// l'animateur peut la ROUVRIR tant que le jalon n'est pas validé.
+export async function forceCloseDealAction(dealId: string): Promise<void> {
+  const sessionId = await requireAnimatorSessionId();
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    include: { positions: true },
+  });
+  if (!deal || deal.sessionId !== sessionId) {
+    throw new Error("Affaire inconnue dans cette session.");
+  }
+  if (deal.status !== "OPEN") {
+    throw new Error("Seule une affaire ouverte peut être clôturée.");
+  }
+
+  await prisma.deal.update({
+    where: { id: deal.id },
+    data: { status: "CLOSED" },
+  });
+
+  revalidatePath("/animation/affaires");
+  revalidatePath("/animation");
+  revalidatePath("/");
+  revalidatePath(`/affaires/${deal.id}`);
+}
+
+// Réouverture d'une affaire clôturée de force (fermée sous 100 %) :
+// l'animateur fait machine arrière tant que le jalon n'est pas
+// validé — les joueurs peuvent à nouveau la compléter. Une affaire
+// close à 100 % par remplissage ne se rouvre PAS d'ici : c'est le
+// retrait/la baisse d'une position du jalon courant qui la rouvre
+// (règle du jeu, moteur).
+export async function reopenDealAction(dealId: string): Promise<void> {
+  const sessionId = await requireAnimatorSessionId();
+
+  const deal = await prisma.deal.findUnique({
+    where: { id: dealId },
+    include: { positions: true },
+  });
+  if (!deal || deal.sessionId !== sessionId) {
+    throw new Error("Affaire inconnue dans cette session.");
+  }
+  const souscritCents = deal.positions.reduce(
+    (sum, position) => sum + position.investedCents,
+    0
+  );
+  if (deal.status !== "CLOSED" || souscritCents >= deal.targetAmountCents) {
+    throw new Error(
+      "Seule une affaire clôturée sous 100 % (forçage animateur) peut être rouverte."
+    );
+  }
+
+  await prisma.deal.update({
+    where: { id: deal.id },
+    data: { status: "OPEN" },
+  });
+
+  revalidatePath("/animation/affaires");
+  revalidatePath("/animation");
+  revalidatePath("/");
+  revalidatePath(`/affaires/${deal.id}`);
+}
