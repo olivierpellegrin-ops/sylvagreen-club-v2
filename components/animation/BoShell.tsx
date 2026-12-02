@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 
+import { appVersionLabel } from "@/lib/version";
+
 // Cadre commun des écrans du backoffice animateur (maquettes BO-8 à
 // BO-13) : bandeau noir « SYLVAGREEN CLUB » avec sous-titre mint et
 // zone d'actions à droite, corps clair arrondi. Chaque vue fournit
@@ -22,7 +24,12 @@ export default function BoShell({
         <div className="bo-logo">
           SYLVAGREEN CLUB <em>{subtitle}</em>
         </div>
-        {actions ? <div className="bo-head-actions">{actions}</div> : null}
+        <div className="bo-head-right">
+          <span className="bo-version" title="Version du simulateur">
+            {appVersionLabel()}
+          </span>
+          {actions ? <div className="bo-head-actions">{actions}</div> : null}
+        </div>
       </header>
       <div className="bo-body">{children}</div>
     </div>
