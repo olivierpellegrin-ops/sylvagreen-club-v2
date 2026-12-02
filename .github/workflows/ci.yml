@@ -13,9 +13,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 22
-      # Brique S1 : package-lock.json n'est pas encore dans le dépôt.
-      # Une fois le lock committé localement, remplacer par : npm ci
-      - run: npm install
+      # package-lock.json est dans le dépôt (commit d'Olivier) :
+      # installation verrouillée, reproductible (règle S1).
+      - run: npm ci
       - run: npx prisma generate
       - run: npm run typecheck
       - run: npm run test
