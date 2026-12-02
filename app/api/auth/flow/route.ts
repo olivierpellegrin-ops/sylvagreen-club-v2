@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { prisma } from "@/lib/db";
+import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { loginSchema } from "@/lib/schemas";
 
 // Étape 1 du front office FO0 : le joueur saisit le code d'invitation
@@ -10,6 +11,14 @@ import { loginSchema } from "@/lib/schemas";
 // (lib/auth.ts), qui revalide tout.
 
 export async function POST(request: Request) {
+  // Durcissement bêta (phase 3) : le code d'invitation n'a que 6
+  // chiffres, on bride les tentatives par IP (10 essais / 10 min).
+  if (!rateLimit("login:" + clientIp(request), 10, 10 * 60_000)) {
+    return NextResponse.json(
+      { status: "error", message: "Trop de tentatives. Réessayez dans quelques minutes." },
+      { status: 429 }
+    );
+  }
   let body: unknown;
   try {
     body = await request.json();
