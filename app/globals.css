@@ -2198,12 +2198,32 @@ h1 {
   display: block;
 }
 
+.bo-head-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .bo-head-actions {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
   font-size: 12px;
+}
+
+/* Version du simulateur (règle du 02/12 : savoir avec quel programme
+   on tourne) : pastille discrète sous le mint du bandeau noir. */
+.bo-version {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: #7ee2ae;
+  background: rgba(126, 226, 174, 0.12);
+  border: 1px solid rgba(126, 226, 174, 0.35);
+  border-radius: 999px;
+  padding: 3px 10px;
+  white-space: nowrap;
 }
 
 .bo-live b {
