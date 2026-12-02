@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { bumpRevision } from "@/lib/realtime";
 
 // Action du calendrier des affaires (maquette BO-13) : déplacer une
 // barre d'affaire au glisser change son jalon d'apparition au
@@ -70,6 +71,7 @@ export async function moveDealAction(
     where: { id: deal.id },
     data: { appearAtStep: parsed.data.appearAtStep, status },
   });
+  await bumpRevision(deal.sessionId);
 
   revalidatePath("/animation/calendrier");
   revalidatePath("/animation/affaires");

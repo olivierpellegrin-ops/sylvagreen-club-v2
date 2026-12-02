@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { openStepOf } from "@/lib/orders";
+import { bumpRevision } from "@/lib/realtime";
 import { resetSimulation, resolveCurrentStep } from "@/lib/simulation";
 
 // Actions du cockpit animateur (briques S5 puis S9a). Barrière niveau 2
@@ -29,6 +30,7 @@ async function requireAnimatorSession(): Promise<{ sessionId: string }> {
 export async function validateCurrentStepAction(): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
   await resolveCurrentStep(sessionId);
+  await bumpRevision(sessionId);
   revalidatePath("/animation");
   revalidatePath("/");
 }
@@ -82,6 +84,7 @@ export async function forceEndOfStepAction(): Promise<void> {
       })),
     });
   }
+  await bumpRevision(sessionId);
 
   revalidatePath("/animation");
   revalidatePath("/animation/projection");
@@ -101,6 +104,7 @@ export async function revealEventAction(eventId: string): Promise<void> {
     where: { id: event.id },
     data: { isRevealed: true },
   });
+  await bumpRevision(sessionId);
   revalidatePath("/animation");
   revalidatePath("/");
 }
@@ -109,7 +113,10 @@ export async function startChronoAction(): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
   await prisma.clubSession.update({
     where: { id: sessionId },
-    data: { stepEndsAt: new Date(Date.now() + CHRONO_PAUSE_SECONDS * 1000) },
+    data: {
+      stepEndsAt: new Date(Date.now() + CHRONO_PAUSE_SECONDS * 1000),
+      revision: { increment: 1 },
+    },
   });
   revalidatePath("/animation");
   revalidatePath("/");
@@ -119,7 +126,7 @@ export async function stopChronoAction(): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
   await prisma.clubSession.update({
     where: { id: sessionId },
-    data: { stepEndsAt: null },
+    data: { stepEndsAt: null, revision: { increment: 1 } },
   });
   revalidatePath("/animation");
   revalidatePath("/");
@@ -132,6 +139,7 @@ export async function stopChronoAction(): Promise<void> {
 export async function resetSimulationAction(): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
   await resetSimulation(sessionId);
+  await bumpRevision(sessionId);
   revalidatePath("/animation");
   revalidatePath("/");
   revalidatePath("/portefeuille");
