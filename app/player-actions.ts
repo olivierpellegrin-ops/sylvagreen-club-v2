@@ -13,6 +13,7 @@ import {
   unlockCurrentStep,
 } from "@/lib/orders";
 import { requirePlayer } from "@/lib/player";
+import { bumpRevision } from "@/lib/realtime";
 
 // Actions de la passation d'ordre (brique S6, spec §4.1) : écran FO-3
 // (confirmation d'ordre), panier de l'étape et bouton unique du
@@ -54,6 +55,7 @@ export async function takePositionAction(formData: FormData): Promise<void> {
   const next = redirectToSchema.safeParse(formData.get("redirectTo"));
   const { membership } = await requirePlayer();
   const result = await takePosition(membership.id, parsed.data, pct.data);
+  await bumpRevision(membership.sessionId);
   revalidatePlayerPages();
   revalidatePath("/affaires/" + parsed.data);
   if (!result.ok) {
@@ -74,6 +76,7 @@ export async function removePositionAction(formData: FormData): Promise<void> {
   }
   const { membership } = await requirePlayer();
   await removePosition(membership.id, parsed.data);
+  await bumpRevision(membership.sessionId);
   revalidatePlayerPages();
   redirect("/");
 }
@@ -83,6 +86,7 @@ export async function removePositionAction(formData: FormData): Promise<void> {
 export async function confirmStepAction(): Promise<void> {
   const { membership } = await requirePlayer();
   await confirmPlayerStep(membership.id);
+  await bumpRevision(membership.sessionId);
   revalidatePlayerPages();
 }
 
@@ -90,6 +94,7 @@ export async function confirmStepAction(): Promise<void> {
 export async function passStepAction(): Promise<void> {
   const { membership } = await requirePlayer();
   await passPlayerStep(membership.id);
+  await bumpRevision(membership.sessionId);
   revalidatePlayerPages();
 }
 
@@ -98,5 +103,6 @@ export async function passStepAction(): Promise<void> {
 export async function unlockStepAction(): Promise<void> {
   const { membership } = await requirePlayer();
   await unlockCurrentStep(membership.id);
+  await bumpRevision(membership.sessionId);
   revalidatePlayerPages();
 }

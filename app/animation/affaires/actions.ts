@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 
 import { auth } from "@/lib/auth";
+import { bumpRevision } from "@/lib/realtime";
 import { prisma } from "@/lib/db";
 import {
   buildStandardSchedule,
@@ -173,6 +174,7 @@ export async function createDealAction(formData: FormData): Promise<void> {
     }
   });
 
+  await bumpRevision(sessionId);
   revalidatePath("/animation/affaires");
   revalidatePath("/animation");
   revalidatePath("/");
@@ -304,6 +306,7 @@ export async function updateDealAction(
     }
   });
 
+  await bumpRevision(sessionId);
   revalidatePath("/animation/affaires");
   revalidatePath("/animation");
   revalidatePath("/");
@@ -338,6 +341,7 @@ export async function forceCloseDealAction(dealId: string): Promise<void> {
     data: { status: "CLOSED" },
   });
 
+  await bumpRevision(sessionId);
   revalidatePath("/animation/affaires");
   revalidatePath("/animation");
   revalidatePath("/");
@@ -375,6 +379,7 @@ export async function reopenDealAction(dealId: string): Promise<void> {
     data: { status: "OPEN" },
   });
 
+  await bumpRevision(sessionId);
   revalidatePath("/animation/affaires");
   revalidatePath("/animation");
   revalidatePath("/");

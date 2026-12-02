@@ -141,6 +141,11 @@ model ClubSession {
   // Null = jamais réinitialisée (pas de redirection). Ne pas utiliser
   // updatedAt pour ça : le chrono le toucherait et téléporterait les
   // joueurs en cours de partie.
+  // Couche temps réel v2 (étude du 02/12, décision D1) : tampon de
+  // révision, incrémenté par toute server action mutatrice du jeu.
+  // Les clients SSE (/api/realtime) comparent cet entier : changé =
+  // un seul router.refresh(). Aucune donnée du jeu ne transite.
+  revision        Int           @default(0)
   resetAt           DateTime?
   memberships       Membership[]
   deals             Deal[]
