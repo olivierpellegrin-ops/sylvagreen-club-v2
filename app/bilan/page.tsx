@@ -51,13 +51,16 @@ export default async function BilanPage() {
     orderBy: [{ takenAtStep: "asc" }, { confirmedAt: "asc" }],
   });
 
-  // Gains encaissés et brut par affaire (RÈGLE DÉFINITIVE v5,
-  // retour Olivier 03/12) : le KPI « Gains encaissés » = net
-  // encaissé sur l'affaire (recettes échues − acomptes versés :
-  // la souscription de départ ne s'y retrouve jamais, restituée
-  // ou non — positionGainsCents, même fonction que tous les
-  // écrans). Le
-  // BRUT encaissé reste nécessaire au « Résultat » signé (recettes
+    // Gains encaissés et brut par affaire (RÈGLE DÉFINITIVE v6,
+  // retour Olivier 03/12) : le KPI « Gains encaissés » compte
+  // chaque recette échue EN ENTIER (loyers, avancements,
+  // dividendes) ; le closing (VR, SORTIE) ne compte que son
+  // surplus sur la souscription initiale ; la souscription des
+  // positions jamais closes est déduite une fois à l'horizon
+  // (positionGainsCents, même fonction que tous les écrans ;
+  // égalité finale : valeur totale - 200 000 € = gains
+  // encaissés).
+  // // BRUT encaissé reste nécessaire au « Résultat » signé (recettes
   // − mise, une affaire perdue y lit sa perte). Calculé depuis les
   // flux moteur par position : fin de partie, les flux échus
   // redonnent exactement le journal (convention moteur §6.4).
@@ -89,7 +92,12 @@ export default async function BilanPage() {
     gainsEncaissesParAffaire.set(
       position.dealId,
       (gainsEncaissesParAffaire.get(position.dealId) ?? 0) +
-        positionGainsCents(flows, HORIZON_MONTHS)
+        positionGainsCents(
+          flows,
+          position.investedCents,
+          HORIZON_MONTHS,
+          true
+        )
     );
   }
 
@@ -177,9 +185,8 @@ export default async function BilanPage() {
                   };
                   const encaisse =
                     encaisseParAffaire.get(position.dealId) ?? 0;
-                  // Règle v5 (03/12) : net encaissé = recettes échues −
-                  // acomptes versés (la souscription ne compte jamais
-                  // dans les gains).)
+                                    // Règle v6 (03/12) : recettes échues en entier,
+                  // closing net de la souscription, jamais négatif.
                   const gainEncaisse =
                     gainsEncaissesParAffaire.get(position.dealId) ?? 0;
                   const net = encaisse - position.investedCents;

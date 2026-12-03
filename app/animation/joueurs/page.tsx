@@ -91,11 +91,10 @@ export default async function JoueursPage({
   // Gains par joueur, recalculés depuis les flux moteur (journal
   // rejoué depuis l'origine à chaque validation : les flux passés =
   // le journal). Une seule passe sur les positions de la session.
-  // « Gains encaissés » (RÈGLE DÉFINITIVE v5, Olivier 03/12) =
-  // net encaissé : recettes échues − acomptes versés
-  // (positionGainsCents : la souscription ne compte jamais dans
-  // les gains ; égalité valeur totale − 200 000 € = gains
-  // vérifiée en fin de simulation).
+  // « Gains encaissés » (RÈGLE DÉFINITIVE v6, Olivier 03/12) :
+  // recettes échues en entier, closing net de la souscription,
+  // netting des positions jamais closes à la fin de partie
+  // (positionGainsCents, jamais négatif).
   const encaissePar = new Map<string, number>();
   const potentielPar = new Map<string, number>();
   // Positions par joueur pour l'affichage (nom, coup de cœur, jalon).
@@ -143,12 +142,17 @@ export default async function JoueursPage({
           }
         }
       }
-      // Règle v5 (03/12) : net encaissé = recettes échues − acomptes
-      // versés (la souscription ne compte jamais dans les gains).
+            // Règle v6 (03/12) : recettes échues en entier, closing net
+      // de la souscription, jamais négatif.
       encaissePar.set(
         mid,
         (encaissePar.get(mid) ?? 0) +
-          positionGainsCents(flows, nowMonth)
+          positionGainsCents(
+            flows,
+            position.investedCents,
+            nowMonth,
+            nowMonth >= HORIZON_MONTHS
+          )
       );
       // Gains potentiels NETS du capital engagé (règle S7f) sur les
       // positions actives vivantes uniquement.

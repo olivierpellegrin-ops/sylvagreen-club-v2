@@ -132,12 +132,16 @@ export function buildClubRanking(
           }
         }
       }
-      // Gains encaissés (RÈGLE DÉFINITIVE v5, Olivier 03/12) :
-      // net encaissé = recettes échues − acomptes versés
-      // (positionGainsCents : la souscription ne compte jamais
-      // dans les gains, restituée ou non — égalité valeur totale −
-      // 200 000 € = gains vérifiée en fin de simulation).
-      encaisse += positionGainsCents(flows, nowMonth);
+            // Gains encaissés (RÈGLE DÉFINITIVE v6, Olivier 03/12) :
+      // recettes échues en entier, closing net de la souscription,
+      // netting des positions jamais closes à la fin de partie
+      // (positionGainsCents, jamais négatif).
+encaisse += positionGainsCents(
+        flows,
+        position.investedCents,
+        nowMonth,
+        nowMonth >= HORIZON_MONTHS
+      );
       // Gains potentiels NETS du capital engagé (règle S7f) sur les
       // positions actives vivantes uniquement.
       if (position.status === "ACTIVE" && vivante) {

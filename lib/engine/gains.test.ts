@@ -1,10 +1,12 @@
-// Tests de la règle des gains encaissés (RÈGLE DÉFINITIVE v5,
-// retour Olivier 03/12) : NET ENCAISSÉ = recettes échues MOINS
-// acomptes de souscription versés. Invariant : trésorerie −
-// enveloppe de départ = gains encaissés À LA FIN DE LA
-// SIMULATION (en cours de partie, les KPI varient librement). La
-// souscription de départ ne se retrouve jamais dans les gains,
-// que le capital soit restitué (sortie, VR) ou non (crédit-bail).
+// Tests de la règle des gains encaissés (RÈGLE DÉFINITIVE v6,
+// retour Olivier 03/12) : chaque recette échue du timeline
+// (loyer, avancement, dividende) compte EN GAIN EN ENTIER ; au
+// premier closing (VR, SORTIE), seul le surplus sur la
+// souscription initiale compte ; à la fin de la partie, la
+// souscription des positions jamais closes est déduite une fois
+// (netting) ; jamais négatif (clamp >= 0 par position).
+// Invariant de fin de partie : valeur totale - 200 000 € =
+// gains encaissés (écran bilan).
 
 import { describe, expect, it } from "vitest";
 
@@ -24,8 +26,8 @@ const flow = (
   label: phase,
 });
 
-describe("positionGainsCents — règle gains encaissés v5 (net encaissé)", () => {
-  it("compte les loyers échus, moins les acomptes versés, en cours de partie", () => {
+describe("positionGainsCents : règle gains encaissés v6 (recettes en entier, closing net)", () => {
+  it("compte les loyers échus EN ENTIER en cours de partie, jamais négatif", () => {
     const flows = [
       flow(0, "ACOMPTE", 1_440_000, -1),
       flow(12, "LOYER", 40_000),
@@ -33,61 +35,106 @@ describe("positionGainsCents — règle gains encaissés v5 (net encaissé)", ()
       flow(14, "LOYER", 40_000),
       flow(20, "LOYER", 40_000),
     ];
-    // Au présent simulé 15 : acompte versé + 3 loyers échus
-    // (celui du mois 20 est à venir). Le cumul peut être négatif
-    // tant que la position n'a rien rapporté : c'est le net
-    // encaissé, cohérent avec la trésorerie.
-    expect(positionGainsCents(flows, 15)).toBe(120_000 - 1_440_000);
+    // Au présent simulé 15 : 3 loyers échus en entier (le loyer
+    // du mois 20 est à venir). L'acompte versé n'est PAS déduit
+    // en cours de partie : l'ancienne règle v5 (net encaissé)
+    // affichait ici -132 000 € de gains négatifs : OBSOLÈTE.
+    expect(positionGainsCents(flows, 1_440_000, 15, false)).toBe(120_000);
   });
 
-  it("sortie de participation : seule la part gains compte, pas la souscription restituée", () => {
+  it("aucune recette échue = zéro gain, jamais négatif", () => {
+    const flows = [
+      flow(0, "ACOMPTE", 1_440_000, -1),
+      flow(20, "LOYER", 40_000),
+    ];
+    expect(positionGainsCents(flows, 1_440_000, 15, false)).toBe(0);
+  });
+
+  it("dividendes échus : comptés en entier comme les loyers", () => {
+    const flows = [
+      flow(0, "ACOMPTE", 10_000_000, -1),
+      flow(12, "DIVIDENDE", 600_000),
+      flow(24, "DIVIDENDE", 600_000),
+    ];
+    expect(positionGainsCents(flows, 10_000_000, 36, false)).toBe(1_200_000);
+  });
+
+  it("sortie de participation : seul le surplus sur la souscription est un gain", () => {
     // BGI : 100 000 € souscrits, sortie de 282 620 € à l'horizon.
     const flows = [
       flow(36, "ACOMPTE", 10_000_000, -1),
       flow(84, "SORTIE", 28_262_000),
     ];
-    expect(positionGainsCents(flows, 120)).toBe(18_262_000);
+    expect(positionGainsCents(flows, 10_000_000, 120, true)).toBe(18_262_000);
   });
 
   it("une sortie supérieure à la mise laisse son surplus en gain", () => {
     const flows = [flow(0, "ACOMPTE", 500_000, -1), flow(60, "SORTIE", 900_000)];
-    expect(positionGainsCents(flows, 120)).toBe(400_000);
+    expect(positionGainsCents(flows, 500_000, 120, true)).toBe(400_000);
   });
 
-  it("crédit-bail : la mise non restituée sort des gains (règle v5, retour Olivier 03/12)", () => {
+  it("crédit-bail Lesbats : loyers en entier, VR nette de la souscription", () => {
     // Lesbats (20 % d'un écorceur) : 14 400 € d'acomptes versés,
-    // 33 172 € de loyers/avancement/VR encaissés à l'horizon.
-    // L'ancienne formule v4 (brut − min(mise, sorties)) ne
-    // déduisait que la VR (288 €) et affichait 32 884 € : la mise
-    // restait dans les gains. v5 : net encaissé.
+    // 32 884 € de loyers perçus, VR 288 € à l'horizon. v6 :
+    // 32 884 € + (288 € - 14 400 €) = 18 772 € de gains.
     const flows = [
       flow(0, "ACOMPTE", 1_440_000, -1),
-      flow(10, "LOYER", 40_000),
-      flow(11, "LOYER", 40_000),
+      flow(10, "LOYER", 3_288_400),
       flow(70, "VR", 28_800),
     ];
-    expect(positionGainsCents(flows, 120)).toBe(28_800 + 80_000 - 1_440_000);
+    expect(positionGainsCents(flows, 1_440_000, 120, true)).toBe(1_877_200);
   });
 
-  it("fin de simulation : valeur totale − 200 000 € = gains encaissés", () => {
-    // Fin de partie, tout l'échéancier est échu : le cumul des
-    // gains de toutes les positions doit redonner exactement la
-    // trésorerie moins les 200 000 € de départ (contrôle Olivier
-    // du 03/12 sur l'écran bilan).
+  it("fin de partie : netting de la souscription des positions jamais closes", () => {
+    // Position sans closing (VR, SORTIE) à l'horizon : les loyers
+    // comptent en entier, la souscription est déduite une fois.
+    const flows = [
+      flow(0, "ACOMPTE", 1_440_000, -1),
+      flow(70, "LOYER", 3_288_400),
+    ];
+    expect(positionGainsCents(flows, 1_440_000, 120, true)).toBe(1_848_400);
+  });
+
+  it("invariant de fin de partie : valeur totale - 200 000 € = gains encaissés", () => {
+    // Fin de partie : le cumul des gains de toutes les positions
+    // doit redonner exactement la trésorerie moins les 200 000 €
+    // de départ (contrôle Olivier sur l'écran bilan).
     const positions = [
-      [flow(0, "ACOMPTE", 1_440_000, -1), flow(70, "LOYER", 3_288_400)],
-      [flow(0, "ACOMPTE", 10_000_000, -1), flow(84, "SORTIE", 28_262_000)],
+      {
+        investedCents: 1_440_000,
+        flows: [
+          flow(0, "ACOMPTE", 1_440_000, -1),
+          flow(70, "LOYER", 3_288_400),
+          flow(84, "VR", 28_800),
+        ],
+      },
+      {
+        investedCents: 10_000_000,
+        flows: [
+          flow(36, "ACOMPTE", 10_000_000, -1),
+          flow(84, "SORTIE", 28_262_000),
+        ],
+      },
+      {
+        investedCents: 1_440_000,
+        flows: [
+          flow(0, "ACOMPTE", 1_440_000, -1),
+          flow(70, "LOYER", 3_288_400),
+        ],
+      },
     ];
     const gains = positions.reduce(
-      (total, flows) => total + positionGainsCents(flows, 120),
+      (total, position) =>
+        total +
+        positionGainsCents(position.flows, position.investedCents, 120, true),
       0
     );
     const tresorerie = 20_000_000 + gains;
+    expect(gains).toBe(
+      3_288_400 + 28_800 - 1_440_000 +
+        28_262_000 - 10_000_000 +
+        3_288_400 - 1_440_000
+    );
     expect(tresorerie - 20_000_000).toBe(gains);
-  });
-
-  it("rien d'échu = zéro gain", () => {
-    const flows = [flow(40, "ACOMPTE", 500_000, -1), flow(60, "LOYER", 40_000)];
-    expect(positionGainsCents(flows, 36)).toBe(0);
   });
 });
