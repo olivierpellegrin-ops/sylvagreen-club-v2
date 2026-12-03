@@ -135,8 +135,8 @@ export function buildClubRanking(
       // Gains encaissés (RÈGLE DÉFINITIVE v5, Olivier 03/12) :
       // net encaissé = recettes échues − acomptes versés
       // (positionGainsCents : la souscription ne compte jamais
-      // dans les gains, restituée ou non — invariant trésorerie −
-      // 200 000 € = gains encaissés).
+      // dans les gains, restituée ou non — égalité valeur totale −
+      // 200 000 € = gains vérifiée en fin de simulation).
       encaisse += positionGainsCents(flows, nowMonth);
       // Gains potentiels NETS du capital engagé (règle S7f) sur les
       // positions actives vivantes uniquement.

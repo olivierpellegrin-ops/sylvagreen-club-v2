@@ -290,9 +290,12 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
 // Gains encaissés par un joueur (RÈGLE DÉFINITIVE v5, retour
 // Olivier 03/12, à ne plus changer) : NET ENCAISSÉ de la simulation
 // — chaque loyer, redevance, avancement, dividende, VR ou sortie
-// perçu, MOINS les acomptes de souscription versés. INVARIANT
-// (Olivier, 03/12) : trésorerie − enveloppe de départ (200 000 €)
-// = gains encaissés, à tout instant et sur tous les écrans. La
+// perçu, MOINS les acomptes de souscription versés. CONTRAINTE DE
+// FIN DE SIMULATION (Olivier, 03/12) : à la fin de la partie,
+// valeur totale − enveloppe de départ (200 000 €) = gains
+// encaissés ; en cours de simulation, trésorerie, gains potentiels
+// et gains encaissés varient librement et convergent vers cette
+// égalité finale. La
 // souscription de départ ne se retrouve JAMAIS dans les gains
 // encaissés, que le capital soit restitué (sortie BGI 282 620 €
 // dont 100 000 € restitués → 182 620 € de gains) ou non

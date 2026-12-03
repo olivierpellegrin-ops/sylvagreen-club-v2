@@ -227,8 +227,9 @@ export default async function PortefeuillePage() {
   // 03/12) : NET ENCAISSÉ — chaque loyer, redevance, dividende, VR
   // ou sortie perçu, MOINS les acomptes de souscription versés :
   // la souscription de départ ne se retrouve jamais dans les
-  // gains, restituée ou non. INVARIANT (03/12) : trésorerie −
-  // 200 000 € = gains encaissés, à tout instant.
+  // gains, restituée ou non. Contrainte de fin de simulation
+  // (03/12) : valeur totale − 200 000 € = gains encaissés ; en
+  // cours de partie les KPI varient librement.
   // Gains potentiels = encaissements restant à percevoir sur les
   // positions actives, nets du capital engagé (valorisation du
   // classement, spec §4.3).

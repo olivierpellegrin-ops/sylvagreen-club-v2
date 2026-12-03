@@ -94,7 +94,8 @@ export default async function JoueursPage({
   // « Gains encaissés » (RÈGLE DÉFINITIVE v5, Olivier 03/12) =
   // net encaissé : recettes échues − acomptes versés
   // (positionGainsCents : la souscription ne compte jamais dans
-  // les gains ; invariant trésorerie − 200 000 € = gains).
+  // les gains ; égalité valeur totale − 200 000 € = gains
+  // vérifiée en fin de simulation).
   const encaissePar = new Map<string, number>();
   const potentielPar = new Map<string, number>();
   // Positions par joueur pour l'affichage (nom, coup de cœur, jalon).

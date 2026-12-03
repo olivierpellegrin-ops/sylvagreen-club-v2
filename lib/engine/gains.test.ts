@@ -1,7 +1,8 @@
 // Tests de la règle des gains encaissés (RÈGLE DÉFINITIVE v5,
 // retour Olivier 03/12) : NET ENCAISSÉ = recettes échues MOINS
 // acomptes de souscription versés. Invariant : trésorerie −
-// enveloppe de départ = gains encaissés, à tout instant. La
+// enveloppe de départ = gains encaissés À LA FIN DE LA
+// SIMULATION (en cours de partie, les KPI varient librement). La
 // souscription de départ ne se retrouve jamais dans les gains,
 // que le capital soit restitué (sortie, VR) ou non (crédit-bail).
 
@@ -68,7 +69,7 @@ describe("positionGainsCents — règle gains encaissés v5 (net encaissé)", ()
     expect(positionGainsCents(flows, 120)).toBe(28_800 + 80_000 - 1_440_000);
   });
 
-  it("invariant bilan final : Σ(recettes échues − acomptes versés) = trésorerie − enveloppe", () => {
+  it("fin de simulation : valeur totale − 200 000 € = gains encaissés", () => {
     // Fin de partie, tout l'échéancier est échu : le cumul des
     // gains de toutes les positions doit redonner exactement la
     // trésorerie moins les 200 000 € de départ (contrôle Olivier
