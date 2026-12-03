@@ -231,7 +231,7 @@ export default async function PortefeuillePage() {
   // positions jamais closes est déduite une fois (netting) :
   // valeur totale - 200 000 € = gains encaissés ; jamais
   // négatif par position.
-  // // Gains potentiels = encaissements restant à percevoir sur les
+  // Gains potentiels = encaissements restant à percevoir sur les
   // positions actives, nets du capital engagé (valorisation du
   // classement, spec §4.3).
   let gainsEncaisses = 0;
@@ -244,7 +244,7 @@ export default async function PortefeuillePage() {
 
   for (const position of positions) {
     const flows = fluxParPosition.get(position.id) ?? [];
-        // Gains encaissés (règle définitive v6, 03/12) : recettes
+    // Gains encaissés (règle définitive v6, 03/12) : recettes
     // échues en entier, closing net de la souscription, netting
     // des positions jamais closes à la fin de partie.
     gainsEncaisses += positionGainsCents(
@@ -285,7 +285,7 @@ export default async function PortefeuillePage() {
       if (flow.month >= nowMonth) {
         continue;
       }
-            // Brut encaissé par affaire (blocs et journal uniquement) : le
+      // Brut encaissé par affaire (blocs et journal uniquement) : le
       // KPI « Gains encaissés » passe par positionGainsCents, règle
       // v6 du 03/12 (recettes en entier, closing net).
       if (flow.direction > 0) {

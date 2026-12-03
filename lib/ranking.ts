@@ -132,7 +132,7 @@ export function buildClubRanking(
           }
         }
       }
-            // Gains encaissés (RÈGLE DÉFINITIVE v6, Olivier 03/12) :
+      // Gains encaissés (RÈGLE DÉFINITIVE v6, Olivier 03/12) :
       // recettes échues en entier, closing net de la souscription,
       // netting des positions jamais closes à la fin de partie
       // (positionGainsCents, jamais négatif).

@@ -109,7 +109,7 @@ export default async function JoueurPage({
         }
       }
     }
-        // Règle v6 (03/12) : recettes échues en entier, closing net
+    // Règle v6 (03/12) : recettes échues en entier, closing net
     // de la souscription, jamais négatif.
     gainsEncaisses += positionGainsCents(
       flows,
