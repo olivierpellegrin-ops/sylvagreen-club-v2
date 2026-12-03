@@ -76,11 +76,12 @@ export default async function JoueurPage({
     currentStepNumber === null ? HORIZON_MONTHS : currentStepNumber * duration;
 
   // KPIs du joueur au présent simulé (mêmes définitions que le
-  // portefeuille joueur : encaissés = cumul des recettes échues, la
-  // sortie finale ne comptant que sa part gains — RÈGLE v4,
-  // positionGainsCents, capital rendu exclu ; potentiels NETS du
-  // capital engagé sur les positions actives vivantes, valeur
-  // totale = trésorerie + capital engagé).
+  // portefeuille joueur : encaissés = net encaissé (recettes
+  // échues − acomptes versés, RÈGLE v5 du 03/12,
+  // positionGainsCents : la souscription ne compte jamais dans
+  // les gains) ; potentiels NETS du capital engagé sur les
+  // positions actives vivantes, valeur totale = trésorerie +
+  // capital engagé).
   let gainsEncaisses = 0;
   let gainsPotentiels = 0;
   let capitalEngage = 0;
@@ -108,13 +109,9 @@ export default async function JoueurPage({
         }
       }
     }
-    // Règle v4 : cumul des recettes échues, part gains seule sur
-    // les sorties (capital rendu exclu).
-    gainsEncaisses += positionGainsCents(
-      flows,
-      position.investedCents,
-      nowMonth
-    );
+    // Règle v5 (03/12) : net encaissé = recettes échues − acomptes
+    // versés (la souscription ne compte jamais dans les gains).
+    gainsEncaisses += positionGainsCents(flows, nowMonth);
     if (position.status === "ACTIVE") {
       const engage = position.investedCents - nonDebite;
       capitalEngage += engage;

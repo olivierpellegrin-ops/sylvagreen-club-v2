@@ -287,22 +287,20 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
   });
 }
 
-// Gains encaissés par un joueur (RÈGLE DÉFINITIVE v4, retour
-// Olivier 01/12, à ne plus changer) : CUMUL DES RECETTES ÉCHUES de
-// la simulation — chaque loyer, redevance, avancement ou dividende
-// perçu à chaque étape, PLUS la part gains des sorties versées :
-// quand une affaire sort (VR, sortie de participation), le flux
-// rend la souscription en même temps que les gains — le CAPITAL
-// RENDU retourne en trésorerie mais ne se comptabilise PAS en
-// gains encaissés (sortie BGI 282 620 € dont 100 000 € de
-// souscription restituée → 182 620 € de gains). Indépendant des
-// souscriptions côté décaissements ; double comptage VOULU avec
-// la trésorerie (chaque recette rentre et en trésorerie et dans
-// ce cumul, qui ne diminue jamais). Calculée depuis les flux
-// moteur par position (positionGainsCents, la même fonction que
-// tous les écrans : une seule source de vérité). Les définitions
-// antérieures (brut intégral S10q, net S10m, net clampé S10p)
-// sont OBSOLÈTES.
+// Gains encaissés par un joueur (RÈGLE DÉFINITIVE v5, retour
+// Olivier 03/12, à ne plus changer) : NET ENCAISSÉ de la simulation
+// — chaque loyer, redevance, avancement, dividende, VR ou sortie
+// perçu, MOINS les acomptes de souscription versés. INVARIANT
+// (Olivier, 03/12) : trésorerie − enveloppe de départ (200 000 €)
+// = gains encaissés, à tout instant et sur tous les écrans. La
+// souscription de départ ne se retrouve JAMAIS dans les gains
+// encaissés, que le capital soit restitué (sortie BGI 282 620 €
+// dont 100 000 € restitués → 182 620 € de gains) ou non
+// (crédit-bail : loyers perçus − acomptes versés). Calculée depuis
+// les flux moteur par position (positionGainsCents, la même
+// fonction que tous les écrans : une seule source de vérité). Les
+// définitions antérieures (brut intégral S10q, net S10m, net
+// clampé S10p, v4 min(mise, sorties) 01/12) sont OBSOLÈTES.
 export async function gainsEncaissesCents(
   membershipId: string,
   currentStep: number | null,
@@ -332,7 +330,6 @@ export async function gainsEncaissesCents(
         // Règle S10a : quote-part réelle du joueur.
         position.investedCents
       ),
-      position.investedCents,
       nowMonth
     );
   }

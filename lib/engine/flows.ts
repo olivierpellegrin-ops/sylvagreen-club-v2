@@ -117,36 +117,35 @@ export function flowsInWindow(
 }
 
 // Gains encaissés d'une position au présent simulé (RÈGLE
-// DÉFINITIVE v4, retour Olivier 01/12, à ne plus changer) : cumul
-// des recettes ÉCHUES de la position — loyers, avancements,
-// dividendes — auxquels on ajoute, quand la sortie finale est
-// versée (phases VR / SORTIE), UNIQUEMENT LA PART GAINS du flux :
-// le capital rendu à la sortie retourne en trésorerie mais ne se
-// comptabilise PAS en gains encaissés. Exemple : sortie de
-// participation BGI de 282 620 € dont 100 000 € de souscription
-// restituée → 182 620 € de gains encaissés, pas 282 620 €.
-// Formule par position : recettes brutes échues MOINS la part
-// capital des sorties échues, bornée à la souscription versée
-// (min(invested, sorties)) : une VR inférieure à la mise ne laisse
-// aucun gain (les loyers perçus en amont restent des gains en
-// entier, règle Olivier S10q) ; une sortie supérieure à la mise
-// laisse son surplus en gain. Une position perdue garde les
-// recettes perçues avant le défaut (rien ne sort jamais du cumul).
+// DÉFINITIVE v5, retour Olivier 03/12, à ne plus changer) : NET
+// ENCAISSÉ de la position = cumul des flux échus signés — recettes
+// (loyers, avancements, dividendes, VR, sorties) MOINS les acomptes
+// de souscription versés. INVARIANT (Olivier, 03/12) : à tout
+// instant de la simulation, la trésorerie moins l'enveloppe de
+// départ (200 000 €) DOIT correspondre aux gains encaissés :
+// trésorerie = enveloppe + Σ(recettes échues) − Σ(acomptes versés),
+// donc gains encaissés = Σ(recettes échues − acomptes versés), par
+// construction identique sur tous les écrans (une seule source de
+// vérité : cette fonction). La souscription de départ ne se retrouve
+// donc JAMAIS dans les gains encaissés, rendue ou non : sur une
+// sortie de participation (BGI : 282 620 € encaissés dont 100 000 €
+// de souscription), seule la part gains compte ; sur un crédit-bail,
+// dont le capital n'est jamais restitué (VR ≈ 1 % de la mise), les
+// loyers perçus sont réduits des acomptes versés. Exemple Lesbats :
+// 33 172 € encaissés − 14 400 € d'acomptes = 18 772 € de gains, pas
+// 32 884 €. L'ancienne formule v4 (brut − min(mise, sorties)) ne
+// déduisait que le capital explicitement restitué et laissait la
+// mise des crédits-bail dans les gains : OBSOLÈTE.
 export function positionGainsCents(
   flows: readonly EngineFlow[],
-  investedCents: number,
   nowMonth: number
 ): number {
-  let brut = 0;
-  let sorties = 0;
+  let net = 0;
   for (const flow of flows) {
-    if (flow.month >= nowMonth || flow.direction <= 0) {
+    if (flow.month >= nowMonth) {
       continue;
     }
-    brut += flow.amountCents;
-    if (flow.phase === "VR" || flow.phase === "SORTIE") {
-      sorties += flow.amountCents;
-    }
+    net += flow.direction * flow.amountCents;
   }
-  return brut - Math.min(investedCents, sorties);
+  return net;
 }
