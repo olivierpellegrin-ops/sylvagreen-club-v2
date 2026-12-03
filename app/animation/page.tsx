@@ -1,3 +1,4 @@
+import PendingButton from "@/components/PendingButton";
 import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
@@ -10,7 +11,6 @@ import BoTabs from "@/components/animation/BoTabs";
 import AutoRefresh from "@/components/animation/AutoRefresh";
 
 import {
-import PendingButton from "@/components/PendingButton";
   forceEndOfStepAction,
   resetSimulationAction,
   revealEventAction,
