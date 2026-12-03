@@ -67,6 +67,13 @@ export default async function GuidePage() {
             dernier jalon résout la partie jusqu&apos;à l&apos;horizon de
             10 ans.
           </li>
+          <li>
+            Un bouton qui passe <b>orange</b> est en train d&apos;agir :
+            votre demande est envoyée au serveur (une à trois
+            secondes), le bouton se désactive pendant l&apos;appel et
+            redevient actif dès que l&apos;écran se met à jour. Un seul
+            clic suffit, inutile de recommencer.
+          </li>
         </ul>
 
         <h3 className="guide-sec">Quatre leçons de stratégie</h3>

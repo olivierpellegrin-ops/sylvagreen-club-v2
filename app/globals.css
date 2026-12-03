@@ -3349,3 +3349,39 @@ h1 {
     flex-direction: column;
   }
 }
+
+/* État "action en cours" (règle Olivier, 03/12) : au clic, un bouton
+   d'action passe immédiatement ORANGE et se désactive le temps de
+   l'appel au serveur (1 à 3 s en production). Le joueur voit que sa
+   demande est prise en compte, il ne peut pas double-cliquer ; le
+   bouton redevient normal au retour de l'action, quand l'écran se
+   met à jour (composant PendingButton, useFormStatus React). La
+   couleur orange est le signal unique "envoi au serveur en cours".
+   !important : l'état doit recouvrir TOUTES les variantes de boutons
+   (vert joueur .pbtn, ghost, danger, BO, toggles). */
+button.sg-pending,
+button.sg-pending:disabled {
+  background: var(--sg-orange) !important;
+  border-color: #9a5516 !important;
+  color: #fff !important;
+  cursor: progress !important;
+  opacity: 1 !important;
+  animation: sg-pending-pulse 0.9s ease-in-out infinite;
+}
+
+@keyframes sg-pending-pulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button.sg-pending,
+  button.sg-pending:disabled {
+    animation: none;
+  }
+}

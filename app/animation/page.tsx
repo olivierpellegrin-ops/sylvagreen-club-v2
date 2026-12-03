@@ -10,6 +10,7 @@ import BoTabs from "@/components/animation/BoTabs";
 import AutoRefresh from "@/components/animation/AutoRefresh";
 
 import {
+import PendingButton from "@/components/PendingButton";
   forceEndOfStepAction,
   resetSimulationAction,
   revealEventAction,
@@ -209,7 +210,7 @@ export default async function AnimationPage() {
             {currentStep ? (
               <>
                 <form action={validateCurrentStepAction}>
-                  <button
+                  <PendingButton
                     type="submit"
                     className="bo-btn small"
                     disabled={confirmedCount < signals.length}
@@ -221,26 +222,26 @@ export default async function AnimationPage() {
                   >
                     Valider les choix → calcul ({signals.length}/
                     {signals.length} requis)
-                  </button>
+                  </PendingButton>
                 </form>
                 <form action={forceEndOfStepAction}>
-                  <button type="submit" className="bo-btn ghost small">
+                  <PendingButton type="submit" className="bo-btn ghost small">
                     Forcer la fin d&apos;étape
-                  </button>
+                  </PendingButton>
                 </form>
               </>
             ) : null}
             {chronoActive && deadline ? (
               <form action={stopChronoAction}>
-                <button type="submit" className="bo-btn ghost small">
+                <PendingButton type="submit" className="bo-btn ghost small">
                   Arrêter le chrono
-                </button>
+                </PendingButton>
               </form>
             ) : (
               <form action={startChronoAction}>
-                <button type="submit" className="bo-btn ghost small">
+                <PendingButton type="submit" className="bo-btn ghost small">
                   Lancer une pause de 10 min
-                </button>
+                </PendingButton>
               </form>
             )}
           </span>
@@ -374,9 +375,9 @@ export default async function AnimationPage() {
                         </span>
                       </div>
                       <form action={revealEventAction.bind(null, event.id)}>
-                        <button type="submit" className="bo-btn ghost small">
+                        <PendingButton type="submit" className="bo-btn ghost small">
                           Révéler
-                        </button>
+                        </PendingButton>
                       </form>
                     </li>
                   ))}
@@ -402,9 +403,9 @@ export default async function AnimationPage() {
                 modifiés.
               </p>
               <form action={resetSimulationAction}>
-                <button type="submit" className="btn btn-danger">
+                <PendingButton type="submit" className="btn btn-danger">
                   Réinitialiser la simulation (retour à T0)
-                </button>
+                </PendingButton>
               </form>
             </section>
           </div>

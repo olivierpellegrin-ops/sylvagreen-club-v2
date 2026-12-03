@@ -12,6 +12,7 @@ import { euros } from "@/lib/format";
 
 import BoShell from "@/components/animation/BoShell";
 import BoTabs from "@/components/animation/BoTabs";
+import PendingButton from "@/components/PendingButton";
 
 // Éditeur d'affaires (maquette BO-10), disposition fidèle : carte
 // d'identité, calibrage et script d'événements en trois encadrés,
@@ -272,9 +273,9 @@ export default function EditorForm({
             <Link href="/animation/affaires" className="bo-btn ghost small">
               Annuler
             </Link>
-            <button type="submit" className="bo-btn small">
+            <PendingButton type="submit" className="bo-btn small">
               {submitLabel ?? "Enregistrer l'affaire"}
-            </button>
+            </PendingButton>
           </>
         }
       >

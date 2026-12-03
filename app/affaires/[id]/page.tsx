@@ -16,6 +16,7 @@ import { toEngineEntry } from "@/lib/simulation";
 
 import PlayerShell from "@/components/player/PlayerShell";
 import StepBand from "@/components/player/StepBand";
+import PendingButton from "@/components/PendingButton";
 
 // Écran FO-2 (maquette) : fiche affaire et timeline d'évolution.
 // Le « devis simplifié » du montage (bénéficiaire, équipement,
@@ -533,9 +534,9 @@ export default async function DealPage({
                 {canRemove ? (
                   <form action={removePositionAction} suppressHydrationWarning>
                     <input type="hidden" name="dealId" value={deal.id} />
-                    <button type="submit" className="pbtn ghost">
+                    <PendingButton type="submit" className="pbtn ghost">
                       Retirer ma position
-                    </button>
+                    </PendingButton>
                   </form>
                 ) : null}
                 {finishing ? (
