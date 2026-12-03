@@ -120,13 +120,17 @@ export function flowsInWindow(
 // DÉFINITIVE v5, retour Olivier 03/12, à ne plus changer) : NET
 // ENCAISSÉ de la position = cumul des flux échus signés — recettes
 // (loyers, avancements, dividendes, VR, sorties) MOINS les acomptes
-// de souscription versés. INVARIANT (Olivier, 03/12) : à tout
-// instant de la simulation, la trésorerie moins l'enveloppe de
-// départ (200 000 €) DOIT correspondre aux gains encaissés :
-// trésorerie = enveloppe + Σ(recettes échues) − Σ(acomptes versés),
-// donc gains encaissés = Σ(recettes échues − acomptes versés), par
+// de souscription versés. CONTRAINTE DE FIN DE SIMULATION (Olivier,
+// 03/12) : à la FIN de la simulation, la valeur totale moins
+// l'enveloppe de départ (200 000 €) DOIT correspondre aux gains
+// encaissés : trésorerie finale = enveloppe + Σ(recettes échues) −
+// Σ(acomptes versés), donc gains encaissés = Σ(recettes échues −
+// acomptes versés), par
 // construction identique sur tous les écrans (une seule source de
-// vérité : cette fonction). La souscription de départ ne se retrouve
+// vérité : cette fonction). En cours de simulation, trésorerie,
+// gains potentiels et gains encaissés varient librement, chacun
+// dans son KPI, et convergent vers cette égalité finale. La
+// souscription de départ ne se retrouve
 // donc JAMAIS dans les gains encaissés, rendue ou non : sur une
 // sortie de participation (BGI : 282 620 € encaissés dont 100 000 €
 // de souscription), seule la part gains compte ; sur un crédit-bail,
