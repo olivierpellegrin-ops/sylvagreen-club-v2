@@ -109,9 +109,14 @@ export default async function JoueurPage({
         }
       }
     }
-    // Règle v5 (03/12) : net encaissé = recettes échues − acomptes
-    // versés (la souscription ne compte jamais dans les gains).
-    gainsEncaisses += positionGainsCents(flows, nowMonth);
+    // Règle v6 (03/12) : recettes échues en entier, closing net
+    // de la souscription, jamais négatif.
+    gainsEncaisses += positionGainsCents(
+      flows,
+      position.investedCents,
+      nowMonth,
+      nowMonth >= HORIZON_MONTHS
+    );
     if (position.status === "ACTIVE") {
       const engage = position.investedCents - nonDebite;
       capitalEngage += engage;
@@ -200,7 +205,7 @@ export default async function JoueurPage({
           <div className="l">Gains encaissés</div>
           <div className="v">{euros(gainsEncaisses)}</div>
           <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-            recettes perçues, capital rendu exclu
+            recettes échues en entier, closing net de la souscription
           </div>
         </div>
         <div className="kpi">

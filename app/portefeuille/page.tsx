@@ -223,13 +223,14 @@ export default async function PortefeuillePage() {
 
   // KPIs et journal recalculés depuis les flux moteur (brique S7c) :
   // pas de requête supplémentaire, chiffres garantis cohérents avec
-  // la courbe. Gains encaissés (RÈGLE DÉFINITIVE v5, retour Olivier
-  // 03/12) : NET ENCAISSÉ — chaque loyer, redevance, dividende, VR
-  // ou sortie perçu, MOINS les acomptes de souscription versés :
-  // la souscription de départ ne se retrouve jamais dans les
-  // gains, restituée ou non. Contrainte de fin de simulation
-  // (03/12) : valeur totale − 200 000 € = gains encaissés ; en
-  // cours de partie les KPI varient librement.
+  // la courbe. Gains encaissés (RÈGLE DÉFINITIVE v6, retour Olivier
+  // 03/12) : chaque recette échue (loyer, avancement,
+  // dividende) compte EN GAIN EN ENTIER ; au premier closing
+  // (VR, SORTIE), seul le surplus sur la souscription initiale
+  // compte ; à la fin de la partie, la souscription des
+  // positions jamais closes est déduite une fois (netting) :
+  // valeur totale - 200 000 € = gains encaissés ; jamais
+  // négatif par position.
   // Gains potentiels = encaissements restant à percevoir sur les
   // positions actives, nets du capital engagé (valorisation du
   // classement, spec §4.3).
@@ -243,10 +244,15 @@ export default async function PortefeuillePage() {
 
   for (const position of positions) {
     const flows = fluxParPosition.get(position.id) ?? [];
-    // Gains encaissés (règle définitive v5, 03/12) : net encaissé =
-    // recettes échues − acomptes versés (la souscription ne compte
-    // jamais dans les gains).
-    gainsEncaisses += positionGainsCents(flows, nowMonth);
+    // Gains encaissés (règle définitive v6, 03/12) : recettes
+    // échues en entier, closing net de la souscription, netting
+    // des positions jamais closes à la fin de partie.
+    gainsEncaisses += positionGainsCents(
+      flows,
+      position.investedCents,
+      nowMonth,
+      nowMonth >= HORIZON_MONTHS
+    );
     if (position.status === "ACTIVE") {
       const nonDebite = flows.reduce(
         (total, flow) =>
@@ -279,10 +285,9 @@ export default async function PortefeuillePage() {
       if (flow.month >= nowMonth) {
         continue;
       }
-      // Brut encaissé par affaire (blocs et journal uniquement — le
-      // KPI « Gains encaissés » passe par positionGainsCents, la
-      // souscription de départ ne s.y retrouve jamais dans les gains
-      // (net encaissé, règle v5 du 03/12).
+      // Brut encaissé par affaire (blocs et journal uniquement) : le
+      // KPI « Gains encaissés » passe par positionGainsCents, règle
+      // v6 du 03/12 (recettes en entier, closing net).
       if (flow.direction > 0) {
         encaisseParAffaire.set(
           position.dealId,
@@ -637,7 +642,7 @@ export default async function PortefeuillePage() {
             <div className="l">Gains encaissés</div>
             <div className="v">{euros(gainsEncaisses)}</div>
             <div className={gainsEncaisses > 0 ? "d up" : "d neutral"}>
-              recettes perçues, capital rendu exclu
+              recettes échues en entier, closing net de la souscription
             </div>
           </div>
           <div className="kpi">

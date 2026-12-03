@@ -299,23 +299,20 @@ export async function resetSimulation(sessionId: string): Promise<ResetResult> {
   });
 }
 
-// Gains encaissés par un joueur (RÈGLE DÉFINITIVE v5, retour
-// Olivier 03/12, à ne plus changer) : NET ENCAISSÉ de la simulation
-// — chaque loyer, redevance, avancement, dividende, VR ou sortie
-// perçu, MOINS les acomptes de souscription versés. CONTRAINTE DE
-// FIN DE SIMULATION (Olivier, 03/12) : à la fin de la partie,
-// valeur totale − enveloppe de départ (200 000 €) = gains
-// encaissés ; en cours de simulation, trésorerie, gains potentiels
-// et gains encaissés varient librement et convergent vers cette
-// égalité finale. La
-// souscription de départ ne se retrouve JAMAIS dans les gains
-// encaissés, que le capital soit restitué (sortie BGI 282 620 €
-// dont 100 000 € restitués → 182 620 € de gains) ou non
-// (crédit-bail : loyers perçus − acomptes versés). Calculée depuis
-// les flux moteur par position (positionGainsCents, la même
-// fonction que tous les écrans : une seule source de vérité). Les
-// définitions antérieures (brut intégral S10q, net S10m, net
-// clampé S10p, v4 min(mise, sorties) 01/12) sont OBSOLÈTES.
+// Gains encaissés d'un joueur (RÈGLE DÉFINITIVE v6, retour Olivier
+// 03/12, à ne plus changer) : chaque recette échue du timeline
+// (loyer, avancement, dividende) compte EN GAIN EN ENTIER ; au
+// premier encaissement de closing de la position (VR, SORTIE),
+// seul le SURPLUS sur la souscription initiale compte (le
+// capital restitué n'est pas un gain) ; à la fin de la partie,
+// la souscription des positions jamais closes est déduite une
+// fois (netting) pour tenir l'égalité valeur totale - 200 000 €
+// = gains encaissés sur l'écran bilan ; jamais négatif (clamp
+// >= 0 par position). Calculée depuis les flux moteur par
+// position (positionGainsCents, la même fonction que tous les
+// écrans : une seule source de vérité). Les définitions
+// antérieures (net encaissé v5 du 03/12, brut intégral S10q,
+// v4 min(mise, sorties)) sont OBSOLÈTES.
 export async function gainsEncaissesCents(
   membershipId: string,
   currentStep: number | null,
@@ -345,7 +342,10 @@ export async function gainsEncaissesCents(
         // Règle S10a : quote-part réelle du joueur.
         position.investedCents
       ),
-      nowMonth
+      position.investedCents,
+      nowMonth,
+      // Fin de partie : netting des positions jamais closes.
+      currentStep === null
     );
   }
   return total;

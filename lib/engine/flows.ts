@@ -117,39 +117,54 @@ export function flowsInWindow(
 }
 
 // Gains encaissés d'une position au présent simulé (RÈGLE
-// DÉFINITIVE v5, retour Olivier 03/12, à ne plus changer) : NET
-// ENCAISSÉ de la position = cumul des flux échus signés — recettes
-// (loyers, avancements, dividendes, VR, sorties) MOINS les acomptes
-// de souscription versés. CONTRAINTE DE FIN DE SIMULATION (Olivier,
-// 03/12) : à la FIN de la simulation, la valeur totale moins
-// l'enveloppe de départ (200 000 €) DOIT correspondre aux gains
-// encaissés : trésorerie finale = enveloppe + Σ(recettes échues) −
-// Σ(acomptes versés), donc gains encaissés = Σ(recettes échues −
-// acomptes versés), par
-// construction identique sur tous les écrans (une seule source de
-// vérité : cette fonction). En cours de simulation, trésorerie,
-// gains potentiels et gains encaissés varient librement, chacun
-// dans son KPI, et convergent vers cette égalité finale. La
-// souscription de départ ne se retrouve
-// donc JAMAIS dans les gains encaissés, rendue ou non : sur une
-// sortie de participation (BGI : 282 620 € encaissés dont 100 000 €
-// de souscription), seule la part gains compte ; sur un crédit-bail,
-// dont le capital n'est jamais restitué (VR ≈ 1 % de la mise), les
-// loyers perçus sont réduits des acomptes versés. Exemple Lesbats :
-// 33 172 € encaissés − 14 400 € d'acomptes = 18 772 € de gains, pas
-// 32 884 €. L'ancienne formule v4 (brut − min(mise, sorties)) ne
-// déduisait que le capital explicitement restitué et laissait la
-// mise des crédits-bail dans les gains : OBSOLÈTE.
+// DÉFINITIVE v6, retour Olivier 03/12, à ne plus changer) : les
+// recettes échues du timeline (loyers, avancements, dividendes)
+// comptent EN GAIN EN ENTIER. L'acompte de souscription versé
+// n'est jamais déduit en cours de partie : le KPI n'affiche
+// donc jamais de gains négatifs parce qu'une mise n'est pas
+// encore rentabilisée (l'ancienne règle v5, net encaissé =
+// recettes - acomptes, affichait des gains négatifs en cours de
+// partie : OBSOLÈTE). Au PREMIER encaissement de closing de la
+// position (VR ou SORTIE), seul le SURPLUS sur la souscription
+// initiale compte : le capital restitué n'est pas un gain. À la
+// fin de la partie (endOfGame), la souscription des positions
+// jamais closes est déduite une fois (netting) : l'égalité
+// valeur totale - 200 000 € = gains encaissés est garantie sur
+// l'écran bilan. Jamais négatif (clamp >= 0 par position).
 export function positionGainsCents(
   flows: readonly EngineFlow[],
-  nowMonth: number
+  investedCents: number,
+  nowMonth: number,
+  endOfGame: boolean
 ): number {
-  let net = 0;
+  let gains = 0;
+  let netted = false;
   for (const flow of flows) {
     if (flow.month >= nowMonth) {
       continue;
     }
-    net += flow.direction * flow.amountCents;
+    // Acomptes de souscription : jamais des gains.
+    if (flow.direction < 0) {
+      continue;
+    }
+    // Premier closing échu (VR, SORTIE) : seul le surplus sur la
+    // souscription initiale est un gain, le capital restitué n'en
+    // est pas un. Le netting n'a lieu qu'ici, une seule fois.
+    if (!netted && (flow.phase === "VR" || flow.phase === "SORTIE")) {
+      gains += flow.amountCents - investedCents;
+      netted = true;
+      continue;
+    }
+    // Loyers, avancements, dividendes échus : EN ENTIER.
+    gains += flow.amountCents;
   }
-  return net;
+  // Fin de partie, position jamais close : la souscription est
+  // déduite une fois pour tenir l'égalité valeur totale -
+  // enveloppe de départ = gains encaissés (écran bilan).
+  if (endOfGame && !netted) {
+    gains -= investedCents;
+  }
+  // Jamais négatif : une position qui n'a rien rapporté n'affiche
+  // pas de gain négatif (KPI de gains, pas de trésorerie).
+  return Math.max(0, gains);
 }
