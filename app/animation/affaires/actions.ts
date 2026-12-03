@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import { auth } from "@/lib/auth";
 import { bumpRevision } from "@/lib/realtime";
-import { prisma } from "@/lib/db";
+import { prisma, withSessionLock } from "@/lib/db";
 import {
   buildStandardSchedule,
   standardPartCents,
@@ -122,22 +122,23 @@ export async function createDealAction(formData: FormData): Promise<void> {
     redirect("/animation/affaires/editeur?statut=invalide");
   }
 
-  // Une affaire d'apparition au jalon courant (ou passé) est ouverte
-  // immédiatement ; une affaire d'un jalon futur reste programmée.
-  const openStep = await prisma.sessionStep.findFirst({
-    where: { sessionId, status: "OPEN" },
-    orderBy: { step: "asc" },
-  });
-  const status =
-    openStep !== null && input.appearAtStep <= openStep.step
-      ? ("OPEN" as const)
-      : ("PROGRAMMED" as const);
-
   const events = [1, 2, 3]
     .map((index) => parseEvent(formData, index))
     .filter((event): event is z.infer<typeof eventSchema> => event !== null);
 
-  await prisma.$transaction(async (tx) => {
+  // Synchronisation (03/12) : le jalon ouvert est relu SOUS le verrou
+  // puis l'affaire est créée dans la même transaction — une
+  // validation d'étape concurrente ne peut pas s'intercaler.
+  await withSessionLock(sessionId, async (tx) => {
+    const openStep = await tx.sessionStep.findFirst({
+      where: { sessionId, status: "OPEN" },
+      orderBy: { step: "asc" },
+    });
+    const status =
+      openStep !== null && input.appearAtStep <= openStep.step
+        ? ("OPEN" as const)
+        : ("PROGRAMMED" as const);
+
     const deal = await tx.deal.create({
       data: {
         sessionId,
@@ -197,18 +198,6 @@ export async function updateDealAction(
 ): Promise<void> {
   const sessionId = await requireAnimatorSessionId();
 
-  const deal = await prisma.deal.findUnique({
-    where: { id: dealId },
-  });
-  if (!deal || deal.sessionId !== sessionId) {
-    throw new Error("Affaire inconnue dans cette session.");
-  }
-  if (deal.status !== "PROGRAMMED") {
-    throw new Error(
-      "Seule une affaire pas encore passée (programmée) peut être éditée."
-    );
-  }
-
   const parsed = dealSchema.safeParse({
     name: formData.get("name"),
     beneficiary: formData.get("beneficiary"),
@@ -248,23 +237,36 @@ export async function updateDealAction(
     redirect("/animation/affaires/editeur?statut=invalide");
   }
 
-  // Statut recalculé comme à la création : une affaire dont
-  // l'apparition est ramenée au jalon courant entre immédiatement au
-  // catalogue, une apparition différée la maintient programmée.
-  const openStep = await prisma.sessionStep.findFirst({
-    where: { sessionId, status: "OPEN" },
-    orderBy: { step: "asc" },
-  });
-  const status =
-    openStep !== null && input.appearAtStep <= openStep.step
-      ? ("OPEN" as const)
-      : ("PROGRAMMED" as const);
-
   const events = [1, 2, 3]
     .map((index) => parseEvent(formData, index))
     .filter((event): event is z.infer<typeof eventSchema> => event !== null);
 
-  await prisma.$transaction(async (tx) => {
+  // Synchronisation (03/12) : l'affaire est relue sous le verrou, le
+  // jalon ouvert aussi ; l'édition (statut, échéancier regénéré,
+  // événements remplacés) se joue dans la même transaction — elle ne
+  // peut pas s'entrelacer avec une prise de position ni avec une
+  // validation d'étape.
+  await withSessionLock(sessionId, async (tx) => {
+    const deal = await tx.deal.findUnique({
+      where: { id: dealId },
+    });
+    if (!deal || deal.sessionId !== sessionId) {
+      throw new Error("Affaire inconnue dans cette session.");
+    }
+    if (deal.status !== "PROGRAMMED") {
+      throw new Error(
+        "Seule une affaire pas encore passée (programmée) peut être éditée."
+      );
+    }
+    const openStep = await tx.sessionStep.findFirst({
+      where: { sessionId, status: "OPEN" },
+      orderBy: { step: "asc" },
+    });
+    const status =
+      openStep !== null && input.appearAtStep <= openStep.step
+        ? ("OPEN" as const)
+        : ("PROGRAMMED" as const);
+
     await tx.deal.update({
       where: { id: deal.id },
       data: {
@@ -325,27 +327,32 @@ export async function updateDealAction(
 export async function forceCloseDealAction(dealId: string): Promise<void> {
   const sessionId = await requireAnimatorSessionId();
 
-  const deal = await prisma.deal.findUnique({
-    where: { id: dealId },
-    include: { positions: true },
-  });
-  if (!deal || deal.sessionId !== sessionId) {
-    throw new Error("Affaire inconnue dans cette session.");
-  }
-  if (deal.status !== "OPEN") {
-    throw new Error("Seule une affaire ouverte peut être clôturée.");
-  }
+  // Synchronisation (03/12) : relecture sous le verrou — la clôture
+  // ne peut pas s'entrelacer avec une prise de position sur l'affaire
+  // ni avec une validation d'étape.
+  await withSessionLock(sessionId, async (tx) => {
+    const deal = await tx.deal.findUnique({
+      where: { id: dealId },
+      include: { positions: true },
+    });
+    if (!deal || deal.sessionId !== sessionId) {
+      throw new Error("Affaire inconnue dans cette session.");
+    }
+    if (deal.status !== "OPEN") {
+      throw new Error("Seule une affaire ouverte peut être clôturée.");
+    }
 
-  await prisma.deal.update({
-    where: { id: deal.id },
-    data: { status: "CLOSED" },
+    await tx.deal.update({
+      where: { id: deal.id },
+      data: { status: "CLOSED" },
+    });
   });
 
   await bumpRevision(sessionId);
   revalidatePath("/animation/affaires");
   revalidatePath("/animation");
   revalidatePath("/");
-  revalidatePath(`/affaires/${deal.id}`);
+  revalidatePath(`/affaires/${dealId}`);
 }
 
 // Réouverture d'une affaire clôturée de force (fermée sous 100 %) :
@@ -357,31 +364,36 @@ export async function forceCloseDealAction(dealId: string): Promise<void> {
 export async function reopenDealAction(dealId: string): Promise<void> {
   const sessionId = await requireAnimatorSessionId();
 
-  const deal = await prisma.deal.findUnique({
-    where: { id: dealId },
-    include: { positions: true },
-  });
-  if (!deal || deal.sessionId !== sessionId) {
-    throw new Error("Affaire inconnue dans cette session.");
-  }
-  const souscritCents = deal.positions.reduce(
-    (sum, position) => sum + position.investedCents,
-    0
-  );
-  if (deal.status !== "CLOSED" || souscritCents >= deal.targetAmountCents) {
-    throw new Error(
-      "Seule une affaire clôturée sous 100 % (forçage animateur) peut être rouverte."
+  // Synchronisation (03/12) : relecture sous le verrou — la
+  // réouverture (place remise en jeu) ne peut pas s'entrelacer avec
+  // une prise de position ni avec une validation d'étape.
+  await withSessionLock(sessionId, async (tx) => {
+    const deal = await tx.deal.findUnique({
+      where: { id: dealId },
+      include: { positions: true },
+    });
+    if (!deal || deal.sessionId !== sessionId) {
+      throw new Error("Affaire inconnue dans cette session.");
+    }
+    const souscritCents = deal.positions.reduce(
+      (sum, position) => sum + position.investedCents,
+      0
     );
-  }
+    if (deal.status !== "CLOSED" || souscritCents >= deal.targetAmountCents) {
+      throw new Error(
+        "Seule une affaire clôturée sous 100 % (forçage animateur) peut être rouverte."
+      );
+    }
 
-  await prisma.deal.update({
-    where: { id: deal.id },
-    data: { status: "OPEN" },
+    await tx.deal.update({
+      where: { id: deal.id },
+      data: { status: "OPEN" },
+    });
   });
 
   await bumpRevision(sessionId);
   revalidatePath("/animation/affaires");
   revalidatePath("/animation");
   revalidatePath("/");
-  revalidatePath(`/affaires/${deal.id}`);
+  revalidatePath(`/affaires/${dealId}`);
 }

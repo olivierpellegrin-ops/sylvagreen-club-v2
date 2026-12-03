@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { prisma, withSessionLock } from "@/lib/db";
 import { bumpRevision } from "@/lib/realtime";
 
 // Action du calendrier des affaires (maquette BO-13) : déplacer une
@@ -36,42 +36,53 @@ export async function moveDealAction(
     return { ok: false, error: "Jalon d'apparition invalide (T0 à T4)." };
   }
 
-  const deal = await prisma.deal.findUnique({
-    where: { id: parsed.data.dealId },
-    include: { positions: true },
-  });
-  if (!deal || deal.sessionId !== session.user.sessionId) {
-    return { ok: false, error: "Affaire inconnue dans cette session." };
-  }
-  if (deal.positions.length > 0) {
-    return {
-      ok: false,
-      error: "Affaire déjà souscrite : le déroulé est figé.",
-    };
-  }
-  if (deal.status !== "OPEN" && deal.status !== "PROGRAMMED") {
-    return {
-      ok: false,
-      error: "Affaire en scénario ou close : non déplaçable.",
-    };
-  }
+  // Synchronisation (03/12) : la relecture de l'affaire, du jalon
+  // ouvert et l'écriture du déplacement se jouent sous le verrou de
+  // session — le déplacement ne peut s'entrelacer ni avec une prise
+  // de position, ni avec une validation d'étape qui ouvrirait le
+  // jalon suivant.
+  const moved = await withSessionLock(session.user.sessionId, async (tx) => {
+    const deal = await tx.deal.findUnique({
+      where: { id: parsed.data.dealId },
+      include: { positions: true },
+    });
+    if (!deal || deal.sessionId !== session.user.sessionId) {
+      return { ok: false, error: "Affaire inconnue dans cette session." };
+    }
+    if (deal.positions.length > 0) {
+      return {
+        ok: false,
+        error: "Affaire déjà souscrite : le déroulé est figé.",
+      };
+    }
+    if (deal.status !== "OPEN" && deal.status !== "PROGRAMMED") {
+      return {
+        ok: false,
+        error: "Affaire en scénario ou close : non déplaçable.",
+      };
+    }
 
-  // Une affaire d'apparition au jalon ouvert courant (ou passé) est
-  // souscriptible ; au-delà, elle reste programmée.
-  const openStep = await prisma.sessionStep.findFirst({
-    where: { sessionId: deal.sessionId, status: "OPEN" },
-    orderBy: { step: "asc" },
-  });
-  const status =
-    openStep !== null && parsed.data.appearAtStep <= openStep.step
-      ? ("OPEN" as const)
-      : ("PROGRAMMED" as const);
+    // Une affaire d'apparition au jalon ouvert courant (ou passé) est
+    // souscriptible ; au-delà, elle reste programmée.
+    const openStep = await tx.sessionStep.findFirst({
+      where: { sessionId: deal.sessionId, status: "OPEN" },
+      orderBy: { step: "asc" },
+    });
+    const status =
+      openStep !== null && parsed.data.appearAtStep <= openStep.step
+        ? ("OPEN" as const)
+        : ("PROGRAMMED" as const);
 
-  await prisma.deal.update({
-    where: { id: deal.id },
-    data: { appearAtStep: parsed.data.appearAtStep, status },
+    await tx.deal.update({
+      where: { id: deal.id },
+      data: { appearAtStep: parsed.data.appearAtStep, status },
+    });
+    return { ok: true };
   });
-  await bumpRevision(deal.sessionId);
+  if (!moved.ok) {
+    return moved;
+  }
+  await bumpRevision(session.user.sessionId);
 
   revalidatePath("/animation/calendrier");
   revalidatePath("/animation/affaires");

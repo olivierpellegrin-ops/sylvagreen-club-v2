@@ -1,6 +1,6 @@
 import type { Deal, GameEvent, ScheduleEntry } from "@prisma/client";
 
-import { prisma } from "@/lib/db";
+import { prisma, withSessionLock } from "@/lib/db";
 import { positionFlows, positionGainsCents } from "@/lib/engine/flows";
 import type {
   EngineDeal,
@@ -77,97 +77,106 @@ export interface ResolutionResult {
 export async function resolveCurrentStep(
   sessionId: string
 ): Promise<ResolutionResult> {
-  const session = await prisma.clubSession.findUnique({
-    where: { id: sessionId },
-    include: {
-      sessionSteps: true,
-      memberships: true,
-      deals: {
-        include: { scheduleEntries: true, events: true, positions: true },
+  // Synchronisation multi-joueurs (03/12) : la validation verrouille
+  // la session AVANT de relire l'état — une position prise par un
+  // joueur pendant le calcul glisserait dans un journal déjà figé.
+  // Sous le verrou, le rejeu lit un état immuable ; les joueurs qui
+  // confirment une prise pendant la validation attendent sa fin puis
+  // voient l'étape close (leur action s'annule proprement).
+  return withSessionLock(sessionId, async (tx) => {
+    const session = await tx.clubSession.findUnique({
+      where: { id: sessionId },
+      include: {
+        sessionSteps: true,
+        memberships: true,
+        deals: {
+          include: { scheduleEntries: true, events: true, positions: true },
+        },
       },
-    },
-  });
-  if (!session) {
-    throw new Error("Session introuvable.");
-  }
-
-  const openSteps = session.sessionSteps
-    .filter((step) => step.status === "OPEN")
-    .sort((a, b) => a.step - b.step);
-  if (openSteps.length === 0) {
-    throw new Error("Toutes les étapes de la session sont déjà validées.");
-  }
-  const target = openSteps[0];
-  const step = target.step;
-
-  const duration = session.stepDurationMonths;
-  const lastStep = Math.max(...session.sessionSteps.map((s) => s.step));
-  const horizonReached = step >= lastStep;
-  // Fenêtre de calcul : la fenêtre du jalon validé [n × D, (n+1) × D[,
-  // ou l'horizon complet des 10 ans pour le dernier jalon (résolution
-  // automatique finale, spec §3.2).
-  const throughMonth = horizonReached ? HORIZON_MONTHS : (step + 1) * duration;
-
-  // --- Calcul pur : journal recalculé depuis l'origine, avec l'état
-  // actuel des positions et des événements révélés ---
-  interface PendingTransaction {
-    membershipId: string;
-    dealId: string;
-    monthIndex: number;
-    kind: "SUBSCRIPTION" | "FLOW";
-    amountCents: number;
-    label: string;
-  }
-
-  const transactions: PendingTransaction[] = [];
-  const lostDealIds = new Set<string>();
-
-  for (const deal of session.deals) {
-    const engineDeal = toEngineDeal(deal);
-    const entries = deal.scheduleEntries.map(toEngineEntry);
-    const revealedEvents = deal.events
-      .filter((event) => event.isRevealed)
-      .map(toEngineEvent);
-
-    // Affaire soldée par un événement déficitaire révélé (défaut du
-    // bénéficiaire ou sinistre entraînant la clôture) : les positions
-    // seront marquées perdues à l'horizon.
-    const defaulted = revealedEvents.some(
-      (event) =>
-        event.transformation === "CLOSE" &&
-        (event.type === "DEFAUT" || event.type === "SINISTRE")
-    );
-    if (defaulted) {
-      lostDealIds.add(deal.id);
+    });
+    if (!session) {
+      throw new Error("Session introuvable.");
     }
 
-    for (const position of deal.positions) {
-      const flows: EngineFlow[] = positionFlows(
-        engineDeal,
-        entries,
-        revealedEvents,
-        duration,
-        position.takenAtStep,
-        // Règle S10a : quote-part réelle du joueur (souscription
-        // correspondant au pourcentage choisi à la prise d'ordre).
-        position.investedCents
+    const openSteps = session.sessionSteps
+      .filter((step) => step.status === "OPEN")
+      .sort((a, b) => a.step - b.step);
+    if (openSteps.length === 0) {
+      throw new Error("Toutes les étapes de la session sont déjà validées.");
+    }
+    const target = openSteps[0];
+    const step = target.step;
+
+    const duration = session.stepDurationMonths;
+    const lastStep = Math.max(...session.sessionSteps.map((s) => s.step));
+    const horizonReached = step >= lastStep;
+    // Fenêtre de calcul : la fenêtre du jalon validé [n × D, (n+1) × D[,
+    // ou l'horizon complet des 10 ans pour le dernier jalon (résolution
+    // automatique finale, spec §3.2).
+    const throughMonth = horizonReached ? HORIZON_MONTHS : (step + 1) * duration;
+
+    // --- Calcul pur : journal recalculé depuis l'origine, avec l'état
+    // actuel des positions et des événements révélés ---
+    interface PendingTransaction {
+      membershipId: string;
+      dealId: string;
+      monthIndex: number;
+      kind: "SUBSCRIPTION" | "FLOW";
+      amountCents: number;
+      label: string;
+    }
+
+    const transactions: PendingTransaction[] = [];
+    const lostDealIds = new Set<string>();
+
+    for (const deal of session.deals) {
+      const engineDeal = toEngineDeal(deal);
+      const entries = deal.scheduleEntries.map(toEngineEntry);
+      const revealedEvents = deal.events
+        .filter((event) => event.isRevealed)
+        .map(toEngineEvent);
+
+      // Affaire soldée par un événement déficitaire révélé (défaut du
+      // bénéficiaire ou sinistre entraînant la clôture) : les positions
+      // seront marquées perdues à l'horizon.
+      const defaulted = revealedEvents.some(
+        (event) =>
+          event.transformation === "CLOSE" &&
+          (event.type === "DEFAUT" || event.type === "SINISTRE")
       );
-      for (const flow of flows) {
-        if (flow.month >= throughMonth) continue;
-        transactions.push({
-          membershipId: position.membershipId,
-          dealId: deal.id,
-          monthIndex: flow.month,
-          kind: flow.direction < 0 ? "SUBSCRIPTION" : "FLOW",
-          amountCents: flow.direction * flow.amountCents,
-          label: `${deal.name} — ${flow.label}`,
-        });
+      if (defaulted) {
+        lostDealIds.add(deal.id);
+      }
+
+      for (const position of deal.positions) {
+        const flows: EngineFlow[] = positionFlows(
+          engineDeal,
+          entries,
+          revealedEvents,
+          duration,
+          position.takenAtStep,
+          // Règle S10a : quote-part réelle du joueur (souscription
+          // correspondant au pourcentage choisi à la prise d'ordre).
+          position.investedCents
+        );
+        for (const flow of flows) {
+          if (flow.month >= throughMonth) continue;
+          transactions.push({
+            membershipId: position.membershipId,
+            dealId: deal.id,
+            monthIndex: flow.month,
+            kind: flow.direction < 0 ? "SUBSCRIPTION" : "FLOW",
+            amountCents: flow.direction * flow.amountCents,
+            label: `${deal.name} — ${flow.label}`,
+          });
+        }
       }
     }
-  }
 
-  // --- Application atomique : journal réécrit, trésoreries et jalon ---
-  await prisma.$transaction(async (tx) => {
+    // --- Application atomique : journal réécrit, trésoreries et
+    // jalon — tout se joue dans la transaction du verrou de session,
+    // la lecture de l'état et l'écriture ne peuvent plus être
+    // entrelacées avec une prise de position ---
     await tx.cashTransaction.deleteMany({
       where: { membership: { sessionId: session.id } },
     });
@@ -211,9 +220,9 @@ export async function resolveCurrentStep(
         }
       }
     }
-  });
 
-  return { step, transactions: transactions.length, horizonReached };
+    return { step, transactions: transactions.length, horizonReached };
+  });
 }
 
 export interface ResetResult {
@@ -234,7 +243,10 @@ export interface ResetResult {
 // arrêté. Les échéanciers et définitions d'affaires du seed ne sont
 // pas touchés. Atomique.
 export async function resetSimulation(sessionId: string): Promise<ResetResult> {
-  return prisma.$transaction(async (tx) => {
+  // Synchronisation (03/12) : le reset est une mutation de la partie,
+  // il passe sous le verrou de session — il ne peut pas s'entrelacer
+  // avec une prise de position ou une validation d'étape.
+  return withSessionLock(sessionId, async (tx) => {
     const positions = await tx.position.deleteMany({
       where: { membership: { sessionId } },
     });

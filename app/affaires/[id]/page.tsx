@@ -50,10 +50,13 @@ const EVENT_LABELS: Record<string, { label: string; badgeClass: string }> = {
 
 export default async function DealPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ refus?: string | string[]; reste?: string | string[] }>;
 }) {
   const { id } = await params;
+  const refusParams = await searchParams;
   const { user, membership } = await requirePlayer();
 
   const currentStep = currentStepOf(membership);
@@ -207,6 +210,55 @@ export default async function DealPage({
       : `Étape ${currentStep + 1}/5 · mode simulation`;
   const canAnimate = user.role === "ANIMATOR" || user.role === "ADMIN";
 
+  // Bandeau de refus de prise de position (correctif 03/12) : la
+  // confirmation a été refusée au moment du clic — la part a été
+  // prise par un autre joueur pendant la saisie, l'affaire a été
+  // complétée, la trésorerie est devenue insuffisante… La fiche est
+  // rendue en état frais (elle relit l'affaire), le message dit
+  // pourquoi, et le joueur sort par lui-même (« Retour au catalogue »)
+  // ou retente sa part sur l'état à jour. Codes en liste blanche
+  // transportés par l'action (?refus=), jamais de texte libre.
+  const refusCode = Array.isArray(refusParams.refus)
+    ? refusParams.refus[0]
+    : refusParams.refus;
+  const resteRaw = Array.isArray(refusParams.reste)
+    ? refusParams.reste[0]
+    : refusParams.reste;
+  const reste =
+    resteRaw !== undefined && Number.isInteger(Number(resteRaw))
+      ? Number(resteRaw)
+      : null;
+  let refusMessage: string | null = null;
+  switch (refusCode) {
+    case "prise-ailleurs":
+      refusMessage =
+        reste !== null && reste > 0
+          ? `Trop tard : cette part vient d'être souscrite par un autre joueur. La fiche est à jour : il ne reste que ${reste} % à prendre.`
+          : "Trop tard : l'affaire vient d'être complétée à 100 % par les autres joueurs. Elle n'est plus souscriptible.";
+      break;
+    case "deja-prise":
+      refusMessage =
+        "Vous avez déjà pris position sur cette affaire : votre part s'affiche ci-dessous.";
+      break;
+    case "tresorerie":
+      refusMessage =
+        "Trésorerie insuffisante pour cette part : choisissez un pourcentage plus faible ou retirez une position de votre panier.";
+      break;
+    case "jeton":
+      refusMessage =
+        "Vos positions sont validées pour cette étape : reprenez votre jeton (« Éditer mes positions » dans le bandeau) avant de saisir un nouvel ordre.";
+      break;
+    case "etape-fermee":
+      refusMessage =
+        "La saisie est fermée : l'étape est en calcul ou la partie est terminée.";
+      break;
+    default:
+      refusMessage =
+        refusCode !== undefined
+          ? "La prise de position n'a pas abouti : l'état de l'affaire vient de changer, il est affiché à jour ci-dessous."
+          : null;
+  }
+
   return (
     <PlayerShell
       active="catalogue"
@@ -228,6 +280,12 @@ export default async function DealPage({
         stepFrozen={stepStatus !== null && stepStatus !== "OPEN"}
         confirmedAt={playerStep?.confirmedAt ?? null}
       />
+
+      {refusMessage !== null ? (
+        <div className="warn" role="alert">
+          <b>Prise de position refusée.</b> {refusMessage}
+        </div>
+      ) : null}
 
       <div className="fiche-head">
         <div className="note">{deal.credibilityNote}</div>

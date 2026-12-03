@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 
 import { auth } from "@/lib/auth";
-import { prisma } from "@/lib/db";
+import { prisma, withSessionLock } from "@/lib/db";
 import { openStepOf } from "@/lib/orders";
 import { bumpRevision } from "@/lib/realtime";
 import { resetSimulation, resolveCurrentStep } from "@/lib/simulation";
@@ -42,48 +42,53 @@ export async function validateCurrentStepAction(): Promise<void> {
 // garde la main pour valider (ou non) le calcul.
 export async function forceEndOfStepAction(): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
-  const clubSession = await prisma.clubSession.findUnique({
-    where: { id: sessionId },
-    include: { sessionSteps: true },
-  });
-  if (!clubSession) {
-    throw new Error("Session introuvable.");
-  }
-  const step = openStepOf(clubSession.sessionSteps);
-  if (step === null) {
-    throw new Error("Aucune étape ouverte.");
-  }
-
-  await prisma.playerStep.updateMany({
-    where: {
-      membership: { sessionId },
-      step,
-      status: "PENDING",
-    },
-    data: { status: "PASSED" },
-  });
-
-  // Joueurs sans ligne de statut sur ce jalon (jamais entrés en
-  // saisie) : création directe en « je passe ».
-  const existing = await prisma.playerStep.findMany({
-    where: { membership: { sessionId }, step },
-    select: { membershipId: true },
-  });
-  const withStep = new Set(existing.map((row) => row.membershipId));
-  const memberships = await prisma.membership.findMany({
-    where: { sessionId },
-    select: { id: true },
-  });
-  const missing = memberships.filter((m) => !withStep.has(m.id));
-  if (missing.length > 0) {
-    await prisma.playerStep.createMany({
-      data: missing.map((m) => ({
-        membershipId: m.id,
-        step,
-        status: "PASSED" as const,
-      })),
+  // Synchronisation (03/12) : le forçage relit le jalon ouvert sous
+  // le verrou de session — il ne peut pas s'entrelacer avec une prise
+  // de position ni avec une validation d'étape en cours.
+  await withSessionLock(sessionId, async (tx) => {
+    const clubSession = await tx.clubSession.findUnique({
+      where: { id: sessionId },
+      include: { sessionSteps: true },
     });
-  }
+    if (!clubSession) {
+      throw new Error("Session introuvable.");
+    }
+    const step = openStepOf(clubSession.sessionSteps);
+    if (step === null) {
+      throw new Error("Aucune étape ouverte.");
+    }
+
+    await tx.playerStep.updateMany({
+      where: {
+        membership: { sessionId },
+        step,
+        status: "PENDING",
+      },
+      data: { status: "PASSED" },
+    });
+
+    // Joueurs sans ligne de statut sur ce jalon (jamais entrés en
+    // saisie) : création directe en « je passe ».
+    const existing = await tx.playerStep.findMany({
+      where: { membership: { sessionId }, step },
+      select: { membershipId: true },
+    });
+    const withStep = new Set(existing.map((row) => row.membershipId));
+    const memberships = await tx.membership.findMany({
+      where: { sessionId },
+      select: { id: true },
+    });
+    const missing = memberships.filter((m) => !withStep.has(m.id));
+    if (missing.length > 0) {
+      await tx.playerStep.createMany({
+        data: missing.map((m) => ({
+          membershipId: m.id,
+          step,
+          status: "PASSED" as const,
+        })),
+      });
+    }
+  });
   await bumpRevision(sessionId);
 
   revalidatePath("/animation");
@@ -93,16 +98,21 @@ export async function forceEndOfStepAction(): Promise<void> {
 
 export async function revealEventAction(eventId: string): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
-  const event = await prisma.gameEvent.findUnique({
-    where: { id: eventId },
-    include: { deal: true },
-  });
-  if (!event || event.deal.sessionId !== sessionId) {
-    throw new Error("Événement inconnu dans cette session.");
-  }
-  await prisma.gameEvent.update({
-    where: { id: event.id },
-    data: { isRevealed: true },
+  // Synchronisation (03/12) : la révélation change les projections et
+  // le journal recalculé — sous le verrou, elle ne s'entrelace pas
+  // avec une validation d'étape ni avec une prise de position.
+  await withSessionLock(sessionId, async (tx) => {
+    const event = await tx.gameEvent.findUnique({
+      where: { id: eventId },
+      include: { deal: true },
+    });
+    if (!event || event.deal.sessionId !== sessionId) {
+      throw new Error("Événement inconnu dans cette session.");
+    }
+    await tx.gameEvent.update({
+      where: { id: event.id },
+      data: { isRevealed: true },
+    });
   });
   await bumpRevision(sessionId);
   revalidatePath("/animation");
@@ -111,12 +121,16 @@ export async function revealEventAction(eventId: string): Promise<void> {
 
 export async function startChronoAction(): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
-  await prisma.clubSession.update({
-    where: { id: sessionId },
-    data: {
-      stepEndsAt: new Date(Date.now() + CHRONO_PAUSE_SECONDS * 1000),
-      revision: { increment: 1 },
-    },
+  // Synchronisation (03/12) : le chrono change sous le verrou de
+  // session, cohérent avec toute validation d'étape concurrente.
+  await withSessionLock(sessionId, async (tx) => {
+    await tx.clubSession.update({
+      where: { id: sessionId },
+      data: {
+        stepEndsAt: new Date(Date.now() + CHRONO_PAUSE_SECONDS * 1000),
+        revision: { increment: 1 },
+      },
+    });
   });
   revalidatePath("/animation");
   revalidatePath("/");
@@ -124,9 +138,12 @@ export async function startChronoAction(): Promise<void> {
 
 export async function stopChronoAction(): Promise<void> {
   const { sessionId } = await requireAnimatorSession();
-  await prisma.clubSession.update({
-    where: { id: sessionId },
-    data: { stepEndsAt: null, revision: { increment: 1 } },
+  // Synchronisation (03/12) : même garantie que le déclenchement.
+  await withSessionLock(sessionId, async (tx) => {
+    await tx.clubSession.update({
+      where: { id: sessionId },
+      data: { stepEndsAt: null, revision: { increment: 1 } },
+    });
   });
   revalidatePath("/animation");
   revalidatePath("/");
