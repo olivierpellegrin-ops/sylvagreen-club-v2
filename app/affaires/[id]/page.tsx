@@ -6,7 +6,7 @@ import { removePositionAction } from "@/app/player-actions";
 import { prisma } from "@/lib/db";
 import { euros, percent } from "@/lib/format";
 import { timelineSegments } from "@/lib/engine/projection";
-import { dealProjection, panierCountOf, stepStartedAtOf, stepStatusOf } from "@/lib/orders";
+import { dealProjection, estComplete, panierCountOf, stepStartedAtOf, stepStatusOf } from "@/lib/orders";
 import {
   currentStepOf,
   playerStepOf,
@@ -96,8 +96,13 @@ export default async function DealPage({
     (sum, position) => sum + position.investedCents,
     0
   );
-  const forceClosee =
-    deal.status === "CLOSED" && souscritTotalCents < deal.targetAmountCents;
+  // Correctif 03/12 : la complétude se juge sur le CUMUL des
+  // souscriptions (à l'epsilon d'arrondi près), PAS sur le seul
+  // statut — une affaire remplie peut rester OPEN pour quelques
+  // centimes de dérive des projections : elle est complète quand
+  // même (plus souscriptible, ajustable par les porteurs).
+  const complete = estComplete(souscritTotalCents, deal.targetAmountCents);
+  const forceClosee = deal.status === "CLOSED" && !complete;
 
   // Jeton de saisie (S6d) : PENDING/null = saisie ouverte ;
   // CONFIRMED/PASSED = jeton remis à l'animateur, saisie
@@ -115,10 +120,12 @@ export default async function DealPage({
     currentStep !== null &&
     myPosition.takenAtStep === currentStep &&
     !forceClosee;
-  // Correctif 03/12 : une affaire close PAR REMPLISSAGE (100 %,
-  // pas une clôture forcée) reste ajustable en finition tant que
-  // l'étape n'est pas validée.
-  const fermeeParRemplissage = deal.status === "CLOSED" && !forceClosee;
+  // Correctif 03/12 : une affaire close PAR REMPLISSAGE (100 % par
+  // le cumul, pas une clôture forcée) reste ajustable en finition
+  // tant que l'étape n'est pas validée — y compris si son statut
+  // est resté OPEN pour quelques centimes d'arrondi.
+  const fermeeParRemplissage =
+    complete && (deal.status === "OPEN" || deal.status === "CLOSED");
   const finishing =
     myPosition !== null &&
     currentStep !== null &&
@@ -179,6 +186,7 @@ export default async function DealPage({
         );
   const subscribable =
     deal.status === "OPEN" &&
+    !complete &&
     projection !== null &&
     projection.summary.subscriptionCents > 0 &&
     deal.appearAtStep <= (currentStep ?? 0) &&

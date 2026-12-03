@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/db";
 import { currentStepOf, playerStepOf, requirePlayer } from "@/lib/player";
 import {
+  estComplete,
   panierComplementsOf,
   provisionalAvailableCents,
   stepStartedAtOf,
@@ -144,14 +145,21 @@ export default async function CataloguePage() {
   //      scroller (updatedAt = date de fermeture : rien ne met à
   //      jour une affaire close, une réouverture repasse le statut
   //      OPEN et re-sort l'affaire du groupe fermé).
-  // La comparaison des pourcentages se fait en produits croisés
-  // d'entiers (pas de division flottante : jamais d'égalité ratée
-  // pour un centime d'arrondi).
+  // Correctif 03/12 (retour d'Olivier) : une affaire COMPLÈTE par le
+  // cumul (100 % à l'epsilon d'arrondi près, même si son statut est
+  // resté OPEN pour quelques centimes de dérive des projections)
+  // est traitée EXACTEMENT comme une fermée : grisée, « Affaire
+  // close — voir la fiche », et triée dans le groupe des fermées —
+  // plus d'état « mi-actif » à 100 % au catalogue.
   const souscritCentsOf = (deal: (typeof deals)[number]) =>
     deal.positions.reduce((sum, position) => sum + position.investedCents, 0);
   const catalogue = [...deals].sort((a, b) => {
-    const aClosed = a.status === "CLOSED";
-    const bClosed = b.status === "CLOSED";
+    const aClosed =
+      a.status === "CLOSED" ||
+      estComplete(souscritCentsOf(a), a.targetAmountCents);
+    const bClosed =
+      b.status === "CLOSED" ||
+      estComplete(souscritCentsOf(b), b.targetAmountCents);
     if (aClosed !== bClosed) {
       return aClosed ? 1 : -1;
     }
@@ -271,6 +279,7 @@ export default async function CataloguePage() {
             positionTaken={takenDealIds.has(deal.id)}
             isNew={currentStep !== null && deal.appearAtStep === currentStep}
             souscritCents={souscritCentsOf(deal)}
+            complete={estComplete(souscritCentsOf(deal), deal.targetAmountCents)}
           />
         ))
       )}

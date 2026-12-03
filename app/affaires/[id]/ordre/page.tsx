@@ -7,6 +7,7 @@ import {
   SUBSCRIPTION_EPSILON_CENTS,
   dealProjection,
   debitedSubscriptionCents,
+  estComplete,
   panierCountOf,
   provisionalAvailableCents,
   stepStartedAtOf,
@@ -89,10 +90,18 @@ export default async function OrderPage({
   const souscritTotalCents = deal
     ? deal.positions.reduce((sum, position) => sum + position.investedCents, 0)
     : 0;
+  // Correctif 03/12 (retour d'Olivier) : la complétude se juge sur le
+  // CUMUL des souscriptions, à l'epsilon d'arrondi près — PAS sur le
+  // seul statut. Une affaire remplie peut rester OPEN pour quelques
+  // centimes de dérive des projections : elle est complète quand
+  // même (100 % au catalogue, plus aucune tranche disponible), le
+  // porteur d'une position l'AJUSTE, personne d'autre n'y entre.
+  const complete =
+    deal !== null && estComplete(souscritTotalCents, deal.targetAmountCents);
   const fermeeParRemplissage =
     deal !== null &&
-    deal.status === "CLOSED" &&
-    souscritTotalCents >= deal.targetAmountCents;
+    complete &&
+    (deal.status === "OPEN" || deal.status === "CLOSED");
 
   if (
     !deal ||
@@ -105,10 +114,25 @@ export default async function OrderPage({
     // aucune édition, les positions gardent leurs droits.
     (editing &&
       deal.status === "CLOSED" &&
-      deal.positions.reduce(
-        (sum, position) => sum + position.investedCents,
-        0
-      ) < deal.targetAmountCents) ||
+      !estComplete(
+        deal.positions.reduce(
+          (sum, position) => sum + position.investedCents,
+          0
+        ),
+        deal.targetAmountCents
+      )) ||
+    // Affaire COMPLÈTE par le cumul (correctif 03/12, retour
+    // d'Olivier) : remplie à 100 % à l'epsilon près, plus AUCUNE
+    // tranche ne passe. Un joueur SANS position n'a rien à faire
+    // ici — l'écran mort « Confirmer ma position (10 %) » avec
+    // toutes les tranches désactivées disparaît : retour fiche.
+    (!editing &&
+      !finishing &&
+      ownPosition === null &&
+      deal.partPerSubscriberCents >
+        deal.targetAmountCents -
+          souscritTotalCents +
+          SUBSCRIPTION_EPSILON_CENTS) ||
     currentStep === null ||
     !stepOpen ||
     locked ||

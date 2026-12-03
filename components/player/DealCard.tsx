@@ -24,6 +24,7 @@ export default function DealCard({
   positionTaken = false,
   isNew = false,
   souscritCents = null,
+  complete = false,
 }: {
   deal: DealWithCount;
   positionTaken?: boolean;
@@ -34,6 +35,12 @@ export default function DealCard({
   // page fournit les positions ; sinon retombe sur le décompte des
   // positions (une position = une tranche de 10 %).
   souscritCents?: number | null;
+  // Affaire COMPLÈTE par le cumul (correctif 03/12) : remplie à
+  // 100 % à l'epsilon d'arrondi près, même si son statut est resté
+  // OPEN pour quelques centimes de dérive — elle s'affiche comme
+  // une fermée (grisée, « Affaire close — voir la fiche »), plus
+  // aucun état « mi-actif » ni bouton « Prendre position ».
+  complete?: boolean;
 }) {
   const type = TYPE_LABELS[deal.type] ?? {
     label: deal.type,
@@ -57,7 +64,10 @@ export default function DealCard({
       : 0;
   const full = ratio >= 100;
 
-  const closed = deal.status === "CLOSED" || deal.status === "SCENARIO_RUNNING";
+  const closed =
+    deal.status === "CLOSED" ||
+    deal.status === "SCENARIO_RUNNING" ||
+    complete;
 
   return (
     <article className={closed ? "deal closed" : "deal"}>
@@ -66,7 +76,7 @@ export default function DealCard({
         <div className="t">
           {deal.name}
           <span className={`badge ${type.badgeClass}`}>{type.label}</span>
-          {isNew && deal.status === "OPEN" ? (
+          {isNew && deal.status === "OPEN" && !complete ? (
             <span className="badge b-new">Nouveauté</span>
           ) : null}
           {deal.isCoupDeCoeur ? (
@@ -95,17 +105,7 @@ export default function DealCard({
         </div>
       </div>
       <div className="deal-actions" style={{ textAlign: "right" }}>
-        {deal.status === "OPEN" ? (
-          positionTaken ? (
-            <Link className="deal-taken" href={`/affaires/${deal.id}`}>
-              ✓ Position prise — voir la fiche
-            </Link>
-          ) : (
-            <Link className="pbtn" href={`/affaires/${deal.id}`}>
-              Prendre position
-            </Link>
-          )
-        ) : deal.status === "CLOSED" ? (
+        {complete || deal.status === "CLOSED" ? (
           <>
             <span className="deal-closed-label">Affaire close</span>{" "}
             <Link className="deal-link" href={`/affaires/${deal.id}`}>
@@ -119,6 +119,16 @@ export default function DealCard({
               voir la fiche
             </Link>
           </>
+        ) : deal.status === "OPEN" ? (
+          positionTaken ? (
+            <Link className="deal-taken" href={`/affaires/${deal.id}`}>
+              ✓ Position prise — voir la fiche
+            </Link>
+          ) : (
+            <Link className="pbtn" href={`/affaires/${deal.id}`}>
+              Prendre position
+            </Link>
+          )
         ) : (
           <span className="deal-closed-label">
             Programmée · étape T{deal.appearAtStep}
