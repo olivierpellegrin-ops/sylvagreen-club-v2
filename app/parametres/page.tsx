@@ -6,6 +6,7 @@ import LogoutButton from "@/components/LogoutButton";
 import PlayerShell from "@/components/player/PlayerShell";
 
 import { togglePreferenceAction } from "./actions";
+import PendingButton from "@/components/PendingButton";
 
 // Onglet « Paramètres » (maquette FO-7) : compte de l'investisseur
 // (coordonnées réelles, sessions jouées, consentement), mode de
@@ -170,12 +171,12 @@ export default async function ParametresPage() {
             <span>{row.label}</span>
             <form action={togglePreferenceAction} suppressHydrationWarning>
               <input type="hidden" name="key" value={row.key} />
-              <button
+              <PendingButton
                 type="submit"
                 className={`tg ${preferences[row.key] ? "on" : "off"}`}
               >
                 {preferences[row.key] ? "Activé ●" : "Désactivé ○"}
-              </button>
+              </PendingButton>
             </form>
           </div>
         ))}

@@ -1,3 +1,4 @@
+import PendingButton from "@/components/PendingButton";
 import {
   confirmStepAction,
   passStepAction,
@@ -66,31 +67,31 @@ export default function StepBand({
               Validé à {confirmedAt ? timeFormatter.format(confirmedAt) : "—"}
             </small>
             <form action={unlockStepAction} suppressHydrationWarning>
-              <button type="submit" className="pbtn ghost">
+              <PendingButton type="submit" className="pbtn ghost">
                 Éditer mes positions ({positionsCount})
-              </button>
+              </PendingButton>
             </form>
           </>
         ) : playerStatus === "PASSED" ? (
           <>
             <small>étape passée</small>
             <form action={unlockStepAction} suppressHydrationWarning>
-              <button type="submit" className="pbtn ghost">
+              <PendingButton type="submit" className="pbtn ghost">
                 Reprendre mes positions
-              </button>
+              </PendingButton>
             </form>
           </>
         ) : (
           <>
             <form action={confirmStepAction} suppressHydrationWarning>
-              <button type="submit" className="pbtn">
+              <PendingButton type="submit" className="pbtn">
                 Valider mes positions ({positionsCount})
-              </button>
+              </PendingButton>
             </form>
             <form action={passStepAction} suppressHydrationWarning>
-              <button type="submit" className="pbtn ghost">
+              <PendingButton type="submit" className="pbtn ghost">
                 Je passe cette étape
-              </button>
+              </PendingButton>
             </form>
           </>
         )}

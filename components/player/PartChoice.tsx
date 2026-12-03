@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { euros } from "@/lib/format";
 import { takePositionAction } from "@/app/player-actions";
+import PendingButton from "@/components/PendingButton";
 
 // Écran FO-3 (règle S10a, Olivier 01/12) : le joueur choisit sa part
 // de l'affaire par tranches de 10 % (10 % → 100 %, plusieurs joueurs
@@ -206,7 +207,7 @@ export default function PartChoice({
           <input type="hidden" name="dealId" value={dealId} />
           <input type="hidden" name="percentage" value={selectedPct} />
           <input type="hidden" name="redirectTo" value="/" />
-          <button type="submit" className="pbtn big" disabled={insufficient}>
+          <PendingButton type="submit" className="pbtn big" disabled={insufficient}>
             {editing
               ? "Modifier ma position"
               : adjusting
@@ -215,7 +216,7 @@ export default function PartChoice({
                   ? "Compléter ma position"
                   : "Confirmer ma position"}
             ({selectedPct} %)
-          </button>
+          </PendingButton>
         </form>
         {bottomLinks}
       </div>

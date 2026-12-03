@@ -10,6 +10,7 @@ import BoTabs from "@/components/animation/BoTabs";
 
 import { revealEventAction } from "../actions";
 import { forceCloseDealAction, reopenDealAction } from "./actions";
+import PendingButton from "@/components/PendingButton";
 
 // Vue « Affaires » du backoffice animateur (maquette BO-9, spec
 // §4.3), disposition fidèle à la maquette : toutes les affaires
@@ -363,9 +364,9 @@ export default async function AffairesPage() {
                       <form
                         action={revealEventAction.bind(null, ligne.nextEvent.id)}
                       >
-                        <button type="submit" className="bo-btn ghost small">
+                        <PendingButton type="submit" className="bo-btn ghost small">
                           Révéler l&apos;événement suivant
-                        </button>
+                        </PendingButton>
                       </form>
                     ) : null}
                     {ligne.programmee ? (
@@ -395,24 +396,24 @@ export default async function AffairesPage() {
                     </Link>
                     {ligne.fermable ? (
                       <form action={forceCloseDealAction.bind(null, ligne.id)}>
-                        <button
+                        <PendingButton
                           type="submit"
                           className="bo-btn ghost small"
                           title="Fermer l'affaire à son niveau actuel : plus aucune souscription, les positions gardent leurs droits."
                         >
                           Forcer la clôture
-                        </button>
+                        </PendingButton>
                       </form>
                     ) : null}
                     {ligne.reouvrable ? (
                       <form action={reopenDealAction.bind(null, ligne.id)}>
-                        <button
+                        <PendingButton
                           type="submit"
                           className="bo-btn ghost small"
                           title="Remettre l'affaire au catalogue : les joueurs peuvent à nouveau la compléter."
                         >
                           Rouvrir l&apos;affaire
-                        </button>
+                        </PendingButton>
                       </form>
                     ) : null}
                   </td>

@@ -1,6 +1,7 @@
 import { removePositionAction } from "@/app/player-actions";
 
 import { euros } from "@/lib/format";
+import PendingButton from "@/components/PendingButton";
 
 // Panier de l'étape (brique S6, spec §4.1 « panier multi-positions ») :
 // positions prises au jalon courant. Jeton de saisie (S6d) : les
@@ -61,9 +62,9 @@ export default function Panier({
               {editable && !position.complement ? (
                 <form action={removePositionAction} suppressHydrationWarning>
                   <input type="hidden" name="dealId" value={position.dealId} />
-                  <button type="submit" className="pbtn ghost tiny">
+                  <PendingButton type="submit" className="pbtn ghost tiny">
                     Retirer
-                  </button>
+                  </PendingButton>
                 </form>
               ) : null}
             </div>

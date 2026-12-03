@@ -142,7 +142,11 @@ export default function LoginPage() {
                 required
               />
             </label>
-            <button className="btn btn-primary" type="submit" disabled={pending}>
+            <button
+              className={"btn btn-primary" + (pending ? " sg-pending" : "")}
+              type="submit"
+              disabled={pending}
+            >
               {pending ? "Vérification..." : "Continuer"}
             </button>
           </form>
@@ -202,7 +206,11 @@ export default function LoginPage() {
                 dans le cadre de la simulation pédagogique.
               </span>
             </label>
-            <button className="btn btn-primary" type="submit" disabled={pending}>
+            <button
+              className={"btn btn-primary" + (pending ? " sg-pending" : "")}
+              type="submit"
+              disabled={pending}
+            >
               {pending ? "Création du compte..." : "Créer mon compte et entrer"}
             </button>
           </form>
