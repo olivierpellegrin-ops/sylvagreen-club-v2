@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { euros } from "@/lib/format";
 import {
+  SUBSCRIPTION_EPSILON_CENTS,
   dealProjection,
   debitedSubscriptionCents,
   panierCountOf,
@@ -204,7 +205,8 @@ export default async function OrderPage({
         gainCents: optionSummary.gainCents,
         lastFlowMonth: optionSummary.lastFlowMonth,
         disabled:
-          shareCents > remainingCents ||
+          shareCents >
+            remainingCents + SUBSCRIPTION_EPSILON_CENTS ||
           // « Ne peut que croître » uniquement sur une affaire
           // OUVERTE : close par remplissage, le joueur peut
           // redescendre (correctif 03/12).
