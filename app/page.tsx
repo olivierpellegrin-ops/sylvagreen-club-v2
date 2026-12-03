@@ -107,7 +107,10 @@ export default async function CataloguePage() {
     membership.cashCents
   );
 
-  // Catalogue : affaires apparues à l'étape courante, triées par note.
+  // Catalogue : affaires apparues à l'étape courante. Le TRI métier
+  // (par niveau de souscription, Olivier 03/12) est fait ci-dessous
+  // en mémoire ; l'orderBy de la requête ne sert plus que de base
+  // stable.
   // Passe S10s (Olivier 02/12) : en fin de partie, TOUTES les
   // affaires apparues restent au catalogue (trace complète de la
   // simulation, y compris les affaires entrées à un jalon
@@ -126,6 +129,51 @@ export default async function CataloguePage() {
       _count: { select: { positions: true } },
       positions: { select: { investedCents: true } },
     },
+  });
+
+  // Tri du catalogue (Olivier, 03/12) : FAVORISER LA SOUSCRIPTION,
+  // pas l'ordre d'apparition. Une affaire peu souscrite remonte en
+  // haut du conteneur pour être fermée plus vite qu'une affaire
+  // presque finie. Règle :
+  //   1. les affaires OUVERTES d'abord, par pourcentage souscrit
+  //      CROISSANT (30 % avant 60 %) ;
+  //   2. à pourcentage identique, par date d'apparition (la plus
+  //      ancienne d'abord : elle est ouverte depuis plus longtemps) ;
+  //   3. les affaires FERMÉES sous les ouvertes, de la fermeture la
+  //      plus RÉCENTE en haut à la plus VIEILLE tout en bas du
+  //      scroller (updatedAt = date de fermeture : rien ne met à
+  //      jour une affaire close, une réouverture repasse le statut
+  //      OPEN et re-sort l'affaire du groupe fermé).
+  // La comparaison des pourcentages se fait en produits croisés
+  // d'entiers (pas de division flottante : jamais d'égalité ratée
+  // pour un centime d'arrondi).
+  const souscritCentsOf = (deal: (typeof deals)[number]) =>
+    deal.positions.reduce((sum, position) => sum + position.investedCents, 0);
+  const catalogue = [...deals].sort((a, b) => {
+    const aClosed = a.status === "CLOSED";
+    const bClosed = b.status === "CLOSED";
+    if (aClosed !== bClosed) {
+      return aClosed ? 1 : -1;
+    }
+    if (aClosed && bClosed) {
+      // Plus récemment fermée en haut, plus vieille en bas.
+      return b.updatedAt.getTime() - a.updatedAt.getTime();
+    }
+    // Ouvertes : pourcentage souscrit croissant, en produits croisés.
+    const left = souscritCentsOf(a) * b.targetAmountCents;
+    const right = souscritCentsOf(b) * a.targetAmountCents;
+    if (left !== right) {
+      return left - right;
+    }
+    // Égalité de souscription : date d'apparition (la plus ancienne
+    // d'abord), puis création, puis nom (stabilité totale).
+    if (a.appearAtStep !== b.appearAtStep) {
+      return a.appearAtStep - b.appearAtStep;
+    }
+    if (a.createdAt.getTime() !== b.createdAt.getTime()) {
+      return a.createdAt.getTime() - b.createdAt.getTime();
+    }
+    return a.name.localeCompare(b.name);
   });
 
   const subtitle =
@@ -216,16 +264,13 @@ export default async function CataloguePage() {
           </p>
         </div>
       ) : (
-        deals.map((deal) => (
+        catalogue.map((deal) => (
           <DealCard
             key={deal.id}
             deal={deal}
             positionTaken={takenDealIds.has(deal.id)}
             isNew={currentStep !== null && deal.appearAtStep === currentStep}
-            souscritCents={deal.positions.reduce(
-              (sum, position) => sum + position.investedCents,
-              0
-            )}
+            souscritCents={souscritCentsOf(deal)}
           />
         ))
       )}
