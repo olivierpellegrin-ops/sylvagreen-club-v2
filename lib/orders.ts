@@ -13,6 +13,13 @@ import {
   toEngineEvent,
 } from "@/lib/simulation";
 
+// Tolérance d'arrondi sur la souscription : le cumul des positions
+// existantes dérive de quelques centimes (arrondis d'échéancier par
+// tranche), ce qui pouvait griser/refuser la DERNIÈRE tranche d'une
+// affaire à 90 %+ alors qu'il reste « 10 % » à prendre (correctif
+// 03/12, bug fin de souscription).
+export const SUBSCRIPTION_EPSILON_CENTS = 100;
+
 // Passation d'ordre (brique S6, spec §3.3 et §4.1) : prise et retrait
 // de position, panier de l'étape, barrière niveau 1 (statut de saisie
 // du joueur). Toute valeur affichée au joueur est calculée par le
@@ -499,7 +506,7 @@ export async function takePosition(
     (deal.targetAmountCents * percentage) / 100
   );
   const remainingCents = deal.targetAmountCents - othersCents;
-  if (shareCents > remainingCents) {
+  if (shareCents > remainingCents + SUBSCRIPTION_EPSILON_CENTS) {
     const remainingPct = Math.max(
       0,
       Math.floor((remainingCents * 10) / deal.targetAmountCents) * 10
