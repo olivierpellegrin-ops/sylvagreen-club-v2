@@ -20,6 +20,20 @@ import {
 // 03/12, bug fin de souscription).
 export const SUBSCRIPTION_EPSILON_CENTS = 100;
 
+// Complétude d'une affaire PAR REMPLISSAGE (correctif 03/12, retour
+// d'Olivier) : elle se juge sur le CUMUL des souscriptions, à
+// l'epsilon d'arrondi près — PAS sur le seul statut. Les projections
+// du moteur arrondissent chaque souscription en centimes : une
+// affaire remplie peut totaliser quelques centimes SOUS la cible et
+// rester au statut OPEN alors qu'elle s'affiche à 100 % et qu'aucune
+// tranche ne passe plus. Cumul + epsilon >= cible = complète :
+// grisée au catalogue, plus souscriptible, ajustable par les
+// porteurs de positions (la baisse rouvre l'affaire).
+export const estComplete = (
+  souscritTotalCents: number,
+  targetAmountCents: number
+) => souscritTotalCents + SUBSCRIPTION_EPSILON_CENTS >= targetAmountCents;
+
 // Passation d'ordre (brique S6, spec §3.3 et §4.1) : prise et retrait
 // de position, panier de l'étape, barrière niveau 1 (statut de saisie
 // du joueur). Toute valeur affichée au joueur est calculée par le
@@ -506,7 +520,10 @@ export async function takePosition(
         (sum, position) => sum + position.investedCents,
         0
       );
-      if (deal.status === "CLOSED" && souscritAvant < deal.targetAmountCents) {
+      if (
+        deal.status === "CLOSED" &&
+        !estComplete(souscritAvant, deal.targetAmountCents)
+      ) {
         return takeFail("cloturee", "Cette affaire a été clôturée par l'animateur : votre position garde ses droits, elle n'est plus modifiable.");
       }
     } else if (finishing) {
@@ -525,7 +542,7 @@ export async function takePosition(
       );
       const fermeeParRemplissage =
         deal.status === "CLOSED" &&
-        souscritAvant >= deal.targetAmountCents;
+        estComplete(souscritAvant, deal.targetAmountCents);
       if (deal.status !== "OPEN" && !fermeeParRemplissage) {
         return takeFail("cloturee", "Cette affaire est clôturée : les positions existantes gardent leurs droits, plus aucune souscription n'est possible.");
       }
@@ -540,12 +557,13 @@ export async function takePosition(
     // (contrat signé, acomptes versés) : elle ne peut jamais être
     // réduite — un ajustement à 0 % fait retomber la position
     // exactement sur cette part acquise.
-    const fermeeParRemplissageIci =
-      deal.status === "CLOSED" &&
+    const fermeeParRemplissageIci = estComplete(
       deal.positions.reduce(
         (sum, position) => sum + position.investedCents,
         0
-      ) >= deal.targetAmountCents;
+      ),
+      deal.targetAmountCents
+    );
     const ajustement = finishing && fermeeParRemplissageIci;
     if (deal.appearAtStep > currentStep) {
       return takeFail("pas-apparue", "Cette affaire n'est pas encore apparue au catalogue.");
@@ -690,7 +708,7 @@ export async function takePosition(
     // close, grisée au catalogue. En édition, un pourcentage baissé
     // peut rouvrir une affaire que le joueur avait lui-même complétée.
     const newTotalCents = othersCents + summary.subscriptionCents;
-    if (newTotalCents >= deal.targetAmountCents) {
+    if (estComplete(newTotalCents, deal.targetAmountCents)) {
       await tx.deal.update({
         where: { id: deal.id },
         data: { status: "CLOSED" },
@@ -761,7 +779,7 @@ export async function removePosition(
     );
     if (
       position.deal.status === "CLOSED" &&
-      souscritAvant < position.deal.targetAmountCents
+      !estComplete(souscritAvant, position.deal.targetAmountCents)
     ) {
       return false;
     }
@@ -777,7 +795,7 @@ export async function removePosition(
     ) - position.investedCents;
     if (
       position.deal.status === "CLOSED" &&
-      souscritCents < position.deal.targetAmountCents
+      !estComplete(souscritCents, position.deal.targetAmountCents)
     ) {
       await tx.deal.update({
         where: { id: position.deal.id },
