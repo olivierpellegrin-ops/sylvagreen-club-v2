@@ -51,12 +51,12 @@ export default async function BilanPage() {
     orderBy: [{ takenAtStep: "asc" }, { confirmedAt: "asc" }],
   });
 
-  // Gains encaissés et brut par affaire (RÈGLE DÉFINITIVE v4,
-  // retour Olivier 01/12) : le KPI « Gains encaissés » = cumul des
-  // recettes versées par la simulation sur l'affaire, la sortie
-  // finale (VR, sortie de participation) n'y comptant que sa part
-  // GAINS — le capital rendu va en trésorerie, pas dans les gains
-  // (positionGainsCents, même fonction que tous les écrans). Le
+  // Gains encaissés et brut par affaire (RÈGLE DÉFINITIVE v5,
+  // retour Olivier 03/12) : le KPI « Gains encaissés » = net
+  // encaissé sur l'affaire (recettes échues − acomptes versés :
+  // la souscription de départ ne s'y retrouve jamais, restituée
+  // ou non — positionGainsCents, même fonction que tous les
+  // écrans). Le
   // BRUT encaissé reste nécessaire au « Résultat » signé (recettes
   // − mise, une affaire perdue y lit sa perte). Calculé depuis les
   // flux moteur par position : fin de partie, les flux échus
@@ -89,7 +89,7 @@ export default async function BilanPage() {
     gainsEncaissesParAffaire.set(
       position.dealId,
       (gainsEncaissesParAffaire.get(position.dealId) ?? 0) +
-        positionGainsCents(flows, position.investedCents, HORIZON_MONTHS)
+        positionGainsCents(flows, HORIZON_MONTHS)
     );
   }
 
@@ -177,8 +177,9 @@ export default async function BilanPage() {
                   };
                   const encaisse =
                     encaisseParAffaire.get(position.dealId) ?? 0;
-                  // Règle v4 : la sortie finale ne compte que sa
-                  // part gains (capital rendu exclu).
+                  // Règle v5 (03/12) : net encaissé = recettes échues −
+                  // acomptes versés (la souscription ne compte jamais
+                  // dans les gains).)
                   const gainEncaisse =
                     gainsEncaissesParAffaire.get(position.dealId) ?? 0;
                   const net = encaisse - position.investedCents;

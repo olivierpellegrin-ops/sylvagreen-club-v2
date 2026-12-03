@@ -132,14 +132,12 @@ export function buildClubRanking(
           }
         }
       }
-      // Gains encaissés (RÈGLE DÉFINITIVE v4, Olivier 01/12) :
-      // cumul des recettes échues, la sortie finale ne comptant que
-      // sa part gains (positionGainsCents : capital rendu exclu).
-      encaisse += positionGainsCents(
-        flows,
-        position.investedCents,
-        nowMonth
-      );
+      // Gains encaissés (RÈGLE DÉFINITIVE v5, Olivier 03/12) :
+      // net encaissé = recettes échues − acomptes versés
+      // (positionGainsCents : la souscription ne compte jamais
+      // dans les gains, restituée ou non — invariant trésorerie −
+      // 200 000 € = gains encaissés).
+      encaisse += positionGainsCents(flows, nowMonth);
       // Gains potentiels NETS du capital engagé (règle S7f) sur les
       // positions actives vivantes uniquement.
       if (position.status === "ACTIVE" && vivante) {
