@@ -426,7 +426,23 @@ export async function takePosition(
       };
     }
   } else if (finishing) {
-    if (deal.status !== "OPEN") {
+    // Correctif 03/12 (retour d'Olivier) : une affaire CLOSE PAR
+    // REMPLISSAGE à 100 % reste AJUSTABLE par le joueur qui vient de
+    // la compléter, tant que l'étape n'est pas validée — sinon il est
+    // coincé des deux côtés (plus de croissance possible car close,
+    // plus de baisse possible car « engagée »). La baisse rouvre
+    // l'affaire ; la cohérence historique est garantie par la
+    // réécriture du journal depuis l'origine à chaque validation.
+    // Une clôture FORCÉE par l'animateur (sous 100 %) reste
+    // verrouillée : les positions gardent leurs droits.
+    const souscritAvant = deal.positions.reduce(
+      (sum, position) => sum + position.investedCents,
+      0
+    );
+    const fermeeParRemplissage =
+      deal.status === "CLOSED" &&
+      souscritAvant >= deal.targetAmountCents;
+    if (deal.status !== "OPEN" && !fermeeParRemplissage) {
       return {
         ok: false,
         reason:
@@ -442,7 +458,10 @@ export async function takePosition(
       reason: "Cette affaire n'est pas encore apparue au catalogue.",
     };
   }
-  if (finishing) {
+  // La règle « ne peut que croître » s'applique sur une affaire
+  // OUVERTE uniquement : sur une affaire close par remplissage, le
+  // joueur peut au contraire redescendre (correctif 03/12).
+  if (finishing && deal.status === "OPEN") {
     const ownPct =
       deal.targetAmountCents > 0
         ? Math.round((ownPosition!.investedCents / deal.targetAmountCents) * 100)

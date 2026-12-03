@@ -39,6 +39,7 @@ export default function PartChoice({
   currentPct = null,
   editing = false,
   finishing = false,
+  adjusting = false,
   alreadyPaidCents = 0,
 }: {
   dealId: string;
@@ -53,6 +54,11 @@ export default function PartChoice({
   // position est engagée, elle ne peut que croître, et le joueur ne
   // paie que le COMPLÉMENT de souscription.
   finishing?: boolean;
+  // Correctif 03/12 : la finition porte sur une affaire close PAR
+  // REMPLISSAGE à 100 % — le joueur AJUSTE sa part (à la hausse ou à
+  // la baisse, qui rouvre l'affaire) tant que l'étape n'est pas
+  // validée.
+  adjusting?: boolean;
   // Souscription déjà versée au journal pour cette position (0 pour
   // une prise neuve ou une édition du jalon courant).
   alreadyPaidCents?: number;
@@ -91,9 +97,11 @@ export default function PartChoice({
         <h3 className="card-t">
           {editing
             ? "Modifier ma part"
-            : finishing
-              ? "Compléter ma part"
-              : "Ma part de l&apos;acompte"}
+            : adjusting
+              ? "Ajuster ma part"
+              : finishing
+                ? "Compléter ma part"
+                : "Ma part de l&apos;acompte"}
         </h3>
         <div className="part-pct">
           {options.map((option) => (
@@ -201,9 +209,11 @@ export default function PartChoice({
           <button type="submit" className="pbtn big" disabled={insufficient}>
             {editing
               ? "Modifier ma position"
-              : finishing
-                ? "Compléter ma position"
-                : "Confirmer ma position"}
+              : adjusting
+                ? "Ajuster ma position"
+                : finishing
+                  ? "Compléter ma position"
+                  : "Confirmer ma position"}
             ({selectedPct} %)
           </button>
         </form>

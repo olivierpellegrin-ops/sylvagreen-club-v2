@@ -111,11 +111,15 @@ export default async function DealPage({
     currentStep !== null &&
     myPosition.takenAtStep === currentStep &&
     !forceClosee;
+  // Correctif 03/12 : une affaire close PAR REMPLISSAGE (100 %,
+  // pas une clôture forcée) reste ajustable en finition tant que
+  // l'étape n'est pas validée.
+  const fermeeParRemplissage = deal.status === "CLOSED" && !forceClosee;
   const finishing =
     myPosition !== null &&
     currentStep !== null &&
     myPosition.takenAtStep < currentStep &&
-    deal.status === "OPEN";
+    (deal.status === "OPEN" || fermeeParRemplissage);
   const editable = (editing || finishing) && stepOpen && !playerLocked;
   // Le retrait ne concerne que la position du jalon courant : une
   // position d'une étape précédente est engagée dans le calcul du
@@ -251,7 +255,11 @@ export default async function DealPage({
             </Link>
           ) : editable ? (
             <Link className="pbtn" href={`/affaires/${deal.id}/ordre`}>
-              {finishing ? "Compléter ma position" : "Modifier ma position"}
+              {finishing
+                ? fermeeParRemplissage
+                  ? "Ajuster ma position"
+                  : "Compléter ma position"
+                : "Modifier ma position"}
             </Link>
           ) : myPosition !== null ? (
             <span className="deal-taken">
@@ -458,7 +466,11 @@ export default async function DealPage({
             {editable ? (
               <div className="pos-cta">
                 <Link className="pbtn" href={`/affaires/${deal.id}/ordre`}>
-                  {finishing ? "Compléter ma position" : "Modifier ma position"}
+                  {finishing
+                    ? fermeeParRemplissage
+                      ? "Ajuster ma position"
+                      : "Compléter ma position"
+                    : "Modifier ma position"}
                 </Link>
                 {canRemove ? (
                   <form action={removePositionAction} suppressHydrationWarning>
@@ -469,12 +481,20 @@ export default async function DealPage({
                   </form>
                 ) : null}
                 {finishing ? (
-                  <p className="muted small pos-note">
-                    Position prise à l&apos;étape T{myPosition.takenAtStep} :
-                    engagée, elle ne peut que croître — vous ne payez que le
-                    complément, l&apos;historique (acomptes versés, loyers
-                    reçus) reste acquis.
-                  </p>
+                  fermeeParRemplissage ? (
+                    <p className="muted small pos-note">
+                      Affaire close à 100 % par remplissage : tant que
+                      l&apos;étape n&apos;est pas validée, vous pouvez
+                      ajuster votre part (la baisser rouvre l&apos;affaire).
+                    </p>
+                  ) : (
+                    <p className="muted small pos-note">
+                      Position prise à l&apos;étape T{myPosition.takenAtStep} :
+                      engagée, elle ne peut que croître — vous ne payez que le
+                      complément, l&apos;historique (acomptes versés, loyers
+                      reçus) reste acquis.
+                    </p>
+                  )
                 ) : null}
               </div>
             ) : myPosition.takenAtStep === currentStep &&
