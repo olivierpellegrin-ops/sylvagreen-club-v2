@@ -388,7 +388,8 @@ export type TakePositionErrorCode =
   | "deja-prise"
   | "cloturee"
   | "acomptes-echus"
-  | "tresorerie";
+  | "tresorerie"
+  | "souscription-acquise";
 
 export type TakePositionResult =
   | { ok: true }
@@ -531,6 +532,21 @@ export async function takePosition(
     } else if (deal.status !== "OPEN") {
       return takeFail("cloturee", "Cette affaire n'est plus souscriptible.");
     }
+    // Règle 03/12 (Olivier, retour « ajuster à 0 % ») : une affaire
+    // close PAR REMPLISSAGE reste ajustable par le joueur qui détient
+    // une position engagée, mais SEULE la part non encore validée au
+    // journal (le complément posé à l'étape courante) est ajustable,
+    // jusqu'à 0 % inclus. La souscription déjà validée est ACQUISE
+    // (contrat signé, acomptes versés) : elle ne peut jamais être
+    // réduite — un ajustement à 0 % fait retomber la position
+    // exactement sur cette part acquise.
+    const fermeeParRemplissageIci =
+      deal.status === "CLOSED" &&
+      deal.positions.reduce(
+        (sum, position) => sum + position.investedCents,
+        0
+      ) >= deal.targetAmountCents;
+    const ajustement = finishing && fermeeParRemplissageIci;
     if (deal.appearAtStep > currentStep) {
       return takeFail("pas-apparue", "Cette affaire n'est pas encore apparue au catalogue.");
     }
@@ -550,11 +566,14 @@ export async function takePosition(
     // montant cible est atteint à 100 %. En édition, la part du joueur
     // elle-même est retirée du cumul : il peut monter ou descendre
     // tant que la place des AUTRES joueurs n'est pas empiétée.
+    // 0 % n'est valide qu'en AJUSTEMENT d'une affaire close par
+    // remplissage : il libère tout le complément non validé et fait
+    // retomber la position sur sa souscription déjà validée.
     const validPercentage =
       Number.isInteger(percentage) &&
-      percentage >= 10 &&
-      percentage <= 100 &&
-      percentage % 10 === 0;
+      percentage % 10 === 0 &&
+      ((percentage >= 10 && percentage <= 100) ||
+        (percentage === 0 && ajustement));
     if (!validPercentage) {
       return takeFail("part-invalide", "Part invalide : choisissez un pourcentage de l'affaire par tranches de 10 %.");
     }
@@ -563,9 +582,17 @@ export async function takePosition(
       0
     );
     const othersCents = souscritCents - (ownPosition?.investedCents ?? 0);
-    const shareCents = Math.round(
-      (deal.targetAmountCents * percentage) / 100
-    );
+    // Souscription déjà validée au journal pour cette position : la
+    // part ACQUISE, intouchable. C'est aussi le plancher d'un
+    // ajustement à 0 % — la position retombe exactement sur ce qui a
+    // été signé et versé aux validations précédentes.
+    const debited = ownPosition
+      ? await debitedSubscriptionCents(membershipId, deal.id, tx)
+      : 0;
+    const shareCents =
+      percentage === 0
+        ? debited
+        : Math.round((deal.targetAmountCents * percentage) / 100);
     const remainingCents = deal.targetAmountCents - othersCents;
     if (shareCents > remainingCents + SUBSCRIPTION_EPSILON_CENTS) {
       const remainingPct = Math.max(
@@ -602,6 +629,19 @@ export async function takePosition(
     if (summary.subscriptionCents <= 0) {
       return takeFail("acomptes-echus", "Les acomptes de cette affaire sont déjà engagés : elle n'est plus souscriptible.");
     }
+    // Garde « souscription acquise » (règle 03/12) : impossible de
+    // descendre sous ce qui a déjà été validé au journal — un acompte
+    // versé à une étape précédente est un contrat signé, il ne se
+    // dissout pas.
+    if (
+      ownPosition !== null &&
+      summary.subscriptionCents < debited - SUBSCRIPTION_EPSILON_CENTS
+    ) {
+      return takeFail(
+        "souscription-acquise",
+        "Votre souscription déjà validée sur cette affaire est acquise : vous ne pouvez pas la réduire, seul votre complément non validé est ajustable."
+      );
+    }
 
     // Trésorerie provisoire : le joueur ne paie que ce qu'il n'a pas
     // déjà débité. En édition comme en finition d'affaire, la part
@@ -609,9 +649,6 @@ export async function takePosition(
     // débitée) est rendue avant de vérifier l'enveloppe : le complément
     // seul s'ajoute (BGI à 80 % : le joueur qui complète ne paie que
     // les 20 % manquants, pas un second abonnement complet).
-    const debited = ownPosition
-      ? await debitedSubscriptionCents(membershipId, deal.id, tx)
-      : 0;
     const returnedCents = ownPosition
       ? Math.max(0, ownPosition.investedCents - debited)
       : 0;

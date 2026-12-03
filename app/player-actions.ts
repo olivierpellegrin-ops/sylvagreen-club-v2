@@ -29,9 +29,13 @@ const redirectToSchema = z
 const percentageSchema = z.coerce
   .number()
   .int()
+  // 0 % n'est accepté au transport que pour l'ajustement d'une
+  // affaire close par remplissage (libérer tout le complément non
+  // validé, règle 03/12) : le moteur refuse 0 % dans tout autre
+  // contexte avec le code « part-invalide ».
   .refine(
-    (value) => value >= 10 && value <= 100 && value % 10 === 0,
-    "Part invalide : pourcentage de 10 % à 100 % par tranches de 10."
+    (value) => value >= 0 && value <= 100 && value % 10 === 0,
+    "Part invalide : pourcentage de 0 % à 100 % par tranches de 10."
   );
 
 function revalidatePlayerPages() {

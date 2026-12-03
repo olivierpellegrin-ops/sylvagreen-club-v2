@@ -253,6 +253,10 @@ export default async function DealPage({
       refusMessage =
         "La saisie est fermée : l'étape est en calcul ou la partie est terminée.";
       break;
+    case "souscription-acquise":
+      refusMessage =
+        "Votre souscription déjà validée sur cette affaire est acquise : vous ne pouvez pas la réduire. Seul votre complément non validé reste ajustable.";
+      break;
     default:
       refusMessage =
         refusCode !== undefined
@@ -542,9 +546,11 @@ export default async function DealPage({
                 {finishing ? (
                   fermeeParRemplissage ? (
                     <p className="muted small pos-note">
-                      Affaire close à 100 % par remplissage : tant que
-                      l&apos;étape n&apos;est pas validée, vous pouvez
-                      ajuster votre part (la baisser rouvre l&apos;affaire).
+                      Affaire close à 100 % : votre souscription déjà
+                      validée est acquise. Ajustez votre complément non
+                      validé de 0 % (tout libérer, l&apos;affaire se
+                      rouvre) à son montant actuel, tant que l&apos;étape
+                      n&apos;est pas validée.
                     </p>
                   ) : (
                     <p className="muted small pos-note">

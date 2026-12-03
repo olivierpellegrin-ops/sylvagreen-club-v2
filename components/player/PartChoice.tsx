@@ -41,6 +41,7 @@ export default function PartChoice({
   editing = false,
   finishing = false,
   adjusting = false,
+  lockedPct = 0,
   alreadyPaidCents = 0,
 }: {
   dealId: string;
@@ -60,15 +61,28 @@ export default function PartChoice({
   // la baisse, qui rouvre l'affaire) tant que l'étape n'est pas
   // validée.
   adjusting?: boolean;
+  // Règle 03/12 : pourcentage de la souscription ACQUISE (déjà
+  // validée au journal) — en ajustement, la tranche choisie
+  // s'ajoute à cette part acquise, jamais en dessous.
+  lockedPct?: number;
   // Souscription déjà versée au journal pour cette position (0 pour
   // une prise neuve ou une édition du jalon courant).
   alreadyPaidCents?: number;
 }) {
   const enabled = options.filter((option) => !option.disabled);
   // En édition, le pourcentage actuel du joueur est présélectionné ;
-  // en finition d'affaire, la première tranche SUPÉRIEURE à sa part
-  // actuelle (les tranches inférieures sont interdites).
+  // en AJUSTEMENT (règle 03/12), ON REPART DE ZÉRO : aucune tranche
+  // présélectionnée, 0 % par défaut = libérer tout le complément non
+  // validé ; en finition d'affaire, la première tranche SUPÉRIEURE à
+  // sa part actuelle (les tranches inférieures sont interdites).
   const [selectedPct, setSelectedPct] = useState<number>(() => {
+    // Règle 03/12 (Olivier, « ajuster à 0 % ») : en ajustement, ON
+    // REPART DE ZÉRO — aucune tranche présélectionnée, le complément
+    // non validé est par défaut libéré (0 %). Le joueur confirme
+    // 0 % ou clique la part qu'il conserve.
+    if (adjusting) {
+      return 0;
+    }
     if (
       editing &&
       currentPct !== null &&
@@ -105,25 +119,46 @@ export default function PartChoice({
                 : "Ma part de l&apos;acompte"}
         </h3>
         <div className="part-pct">
-          {options.map((option) => (
-            <button
-              key={option.pct}
-              type="button"
-              className={`pct-btn${
-                option.pct === selectedPct ? " on" : ""
-              }`}
-              disabled={option.disabled}
-              onClick={() => setSelectedPct(option.pct)}
-            >
-              {option.pct} %
-            </button>
-          ))}
+          {options
+            .filter((option) => option.pct > 0)
+            .map((option) => (
+              <button
+                key={option.pct}
+                type="button"
+                className={`pct-btn${
+                  option.pct === selectedPct ? " on" : ""
+                }`}
+                disabled={option.disabled}
+                onClick={() =>
+                  // En ajustement, re-cliquer la tranche sélectionnée
+                  // la désélectionne : retour à 0 % (tout libérer).
+                  adjusting && option.pct === selectedPct
+                    ? setSelectedPct(0)
+                    : setSelectedPct(option.pct)
+                }
+              >
+                {option.pct} %
+              </button>
+            ))}
         </div>
         <p className="muted small" style={{ marginBottom: 0 }}>
-          Vous choisissez votre part de l&apos;affaire par tranches de
-          10 % : un joueur peut prendre de 10 % à 100 % de l&apos;acompte,
-          et plusieurs joueurs se partagent l&apos;affaire jusqu&apos;à
-          sa complétion à 100 % (elle devient alors close).
+          {adjusting ? (
+            <>
+              Votre souscription déjà validée est acquise : elle ne
+              peut pas être réduite. Ajustez votre complément non
+              validé : sélectionnez la part à conserver — rien de
+              sélectionné = 0 %, le complément est entièrement
+              libéré et l&apos;affaire se rouvre aux autres joueurs.
+            </>
+          ) : (
+            <>
+              Vous choisissez votre part de l&apos;affaire par tranches de
+              10 % : un joueur peut prendre de 10 % à 100 % de
+              l&apos;acompte, et plusieurs joueurs se partagent
+              l&apos;affaire jusqu&apos;à sa complétion à 100 % (elle
+              devient alors close).
+            </>
+          )}
         </p>
       </div>
 
@@ -152,9 +187,15 @@ export default function PartChoice({
               </tr>
             ) : null}
             <tr>
-              <td>Part de l&apos;affaire</td>
+              <td>
+                {adjusting
+                  ? "Part de l&apos;affaire (après ajustement)"
+                  : "Part de l&apos;affaire"}
+              </td>
               <td className="r">
-                <b>{selectedPct} %</b>
+                <b>
+                  {adjusting ? lockedPct + selectedPct : selectedPct} %
+                </b>
               </td>
             </tr>
             <tr>

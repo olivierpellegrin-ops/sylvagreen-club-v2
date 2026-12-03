@@ -146,6 +146,24 @@ export default async function OrderPage({
   const debited = ownPosition
     ? await debitedSubscriptionCents(membership.id, deal.id)
     : 0;
+  // Règle 03/12 (Olivier, « ajuster à 0 % ») : la position se
+  // décompose en SOUSSCRIPTION ACQUISE (déjà validée au journal :
+  // contrat signé, acomptes versés, intouchable) et COMPLÉMENT non
+  // validé (posé à l'étape courante, ajustable de 0 % à son montant).
+  const ajustement = finishing && fermeeParRemplissage;
+  const lockedCents = Math.min(debited, ownPosition?.investedCents ?? 0);
+  const deltaCents = Math.max(
+    0,
+    (ownPosition?.investedCents ?? 0) - debited
+  );
+  const lockedPct =
+    deal.targetAmountCents > 0
+      ? Math.round((lockedCents / deal.targetAmountCents) * 100)
+      : 0;
+  const deltaPct =
+    deal.targetAmountCents > 0
+      ? Math.round((deltaCents / deal.targetAmountCents) * 100)
+      : 0;
   const available =
     (await provisionalAvailableCents(
       membership.id,
@@ -187,9 +205,20 @@ export default async function OrderPage({
       ? Math.round((ownPosition.investedCents / deal.targetAmountCents) * 100)
       : null;
 
+  // En AJUSTEMENT (règle 03/12) : les tranches représentent le
+  // COMPLÉMENT non validé — la souscription acquise est conservée en
+  // plus de la tranche choisie, et seules les tranches inférieures ou
+  // égales au complément actuel sont offertes (aucune présélection :
+  // 0 % par défaut = tout libérer). L'option 0 % est projetée par le
+  // moteur sur la part acquise exacte.
   const options: PartOption[] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100].map(
     (pct) => {
-      const shareCents = Math.round((deal.targetAmountCents * pct) / 100);
+      const deltaOptionCents = Math.round(
+        (deal.targetAmountCents * pct) / 100
+      );
+      const shareCents = ajustement
+        ? lockedCents + deltaOptionCents
+        : deltaOptionCents;
       const { summary: optionSummary } = dealProjection(
         deal,
         deal.scheduleEntries,
@@ -204,23 +233,56 @@ export default async function OrderPage({
         encaissementsCents: optionSummary.encaissementsCents,
         gainCents: optionSummary.gainCents,
         lastFlowMonth: optionSummary.lastFlowMonth,
-        disabled:
-          shareCents >
-            remainingCents + SUBSCRIPTION_EPSILON_CENTS ||
-          // « Ne peut que croître » uniquement sur une affaire
-          // OUVERTE : close par remplissage, le joueur peut
-          // redescendre (correctif 03/12).
-          (finishing &&
-            deal.status === "OPEN" &&
-            currentPct !== null &&
-            pct <= currentPct),
+        disabled: ajustement
+          ? // En ajustement, jamais au-dessus du complément non
+            // validé : la souscription acquise ne se re-négocie pas.
+            deltaOptionCents > deltaCents + SUBSCRIPTION_EPSILON_CENTS
+          : shareCents >
+              remainingCents + SUBSCRIPTION_EPSILON_CENTS ||
+            // « Ne peut que croître » uniquement sur une affaire
+            // OUVERTE : close par remplissage, le joueur peut
+            // redescendre (correctif 03/12).
+            (finishing &&
+              deal.status === "OPEN" &&
+              currentPct !== null &&
+              pct <= currentPct),
       };
     }
   );
+  if (ajustement) {
+    // Option 0 % (état par défaut de l'ajustement) : la position
+    // retombe sur la souscription déjà validée, le complément est
+    // intégralement libéré (l'affaire se rouvre si elle était close).
+    const { summary: zeroSummary } = dealProjection(
+      deal,
+      deal.scheduleEntries,
+      deal.events,
+      duration,
+      projectionStep,
+      lockedCents
+    );
+    options.unshift({
+      pct: 0,
+      subscriptionCents: zeroSummary.subscriptionCents,
+      encaissementsCents: zeroSummary.encaissementsCents,
+      gainCents: zeroSummary.gainCents,
+      lastFlowMonth: zeroSummary.lastFlowMonth,
+      disabled: false,
+    });
+  }
 
-  const souscriptionLabel =
-    `${remainingPct < 100 ? `Reste ${remainingPct} % · ` : ""}` +
-    `souscription${deal.type === "CREDIT_BAIL" ? " d'acomptes (30/20/20/20/10)" : " de capital"}`;
+  const souscriptionLabel = ajustement
+    ? `Souscription validée ${lockedPct} % (acquise) · complément${
+        deal.type === "CREDIT_BAIL"
+          ? " d'acomptes (30/20/20/20/10)"
+          : " de capital"
+      }`
+    : `${remainingPct < 100 ? `Reste ${remainingPct} % · ` : ""}` +
+      `souscription${
+        deal.type === "CREDIT_BAIL"
+          ? " d'acomptes (30/20/20/20/10)"
+          : " de capital"
+      }`;
 
   const type = TYPE_LABELS[deal.type] ?? {
     label: deal.type,
@@ -271,7 +333,7 @@ export default async function OrderPage({
             : ""}
           {finishing && currentPct !== null
             ? fermeeParRemplissage
-              ? ` · affaire close à 100 % par vos soins : ajustez votre part (la baisser rouvre l'affaire), l'étape n'est pas encore validée`
+              ? ` · souscription validée : ${lockedPct} % (acquise) · complément non validé : ${deltaPct} % à ajuster — 0 % le libère entièrement et rouvre l'affaire`
               : ` · position engagée à l'étape ${ownPosition!.takenAtStep + 1} (${currentPct} %) : augmentez-la pour finir l'affaire, vous ne payez que le complément`
             : ""}
         </div>
@@ -285,7 +347,8 @@ export default async function OrderPage({
         currentPct={currentPct}
         editing={editing}
         finishing={finishing}
-        adjusting={finishing && fermeeParRemplissage}
+        adjusting={ajustement}
+        lockedPct={lockedPct}
         alreadyPaidCents={debited}
         bottomLinks={
           <>
