@@ -59,9 +59,19 @@ export async function takePositionAction(formData: FormData): Promise<void> {
   revalidatePlayerPages();
   revalidatePath("/affaires/" + parsed.data);
   if (!result.ok) {
-    // L'écran d'ordre a déjà filtré les cas bloquants ; un échec ici
-    // (concurrence, affaire close entre-temps) ramène à la fiche.
-    redirect("/affaires/" + parsed.data);
+    // Synchronisation multi-joueurs (03/12, retour d'Olivier : « Trop
+    // tard, la position a été souscrite ») : un refus au moment de la
+    // confirmation — la place a été prise par un autre joueur pendant
+    // la saisie, ou l'état a changé — SE VOIT. Le joueur reste sur la
+    // fiche affaire en état frais (le rendu serveur relit l'affaire),
+    // avec le bandeau explicite et le pourcentage restant. Aucun texte
+    // libre en paramètre : un code en liste blanche (?refus=…) et le
+    // pourcentage (?reste=N).
+    const refusParams = new URLSearchParams({ refus: result.code });
+    if (result.remainingPct !== null) {
+      refusParams.set("reste", String(result.remainingPct));
+    }
+    redirect(`/affaires/${parsed.data}?${refusParams.toString()}`);
   }
   redirect(next.success ? next.data : "/");
 }
