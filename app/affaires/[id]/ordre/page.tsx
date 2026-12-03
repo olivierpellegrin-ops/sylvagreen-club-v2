@@ -80,13 +80,26 @@ export default async function OrderPage({
     ownPosition !== null &&
     currentStep !== null &&
     ownPosition.takenAtStep < currentStep;
+  // Correctif 03/12 : une affaire close PAR REMPLISSAGE (à 100 %, pas
+  // une clôture forcée par l'animateur) reste AJUSTABLE par le joueur
+  // qui vient de la compléter, tant que l'étape n'est pas validée —
+  // sans ça il est coincé (plus de croissance car close, plus de
+  // baisse car « engagée »). La baisse rouvre l'affaire.
+  const souscritTotalCents = deal
+    ? deal.positions.reduce((sum, position) => sum + position.investedCents, 0)
+    : 0;
+  const fermeeParRemplissage =
+    deal !== null &&
+    deal.status === "CLOSED" &&
+    souscritTotalCents >= deal.targetAmountCents;
 
   if (
     !deal ||
     deal.sessionId !== membership.sessionId ||
     deal.status === "PROGRAMMED" ||
     deal.status === "SCENARIO_RUNNING" ||
-    (!editing && deal.status !== "OPEN") ||
+    (!editing && !finishing && deal.status !== "OPEN") ||
+    (!editing && finishing && deal.status !== "OPEN" && !fermeeParRemplissage) ||
     // Affaire clôturée DE FORCE par l'animateur (fermée sous 100 %) :
     // aucune édition, les positions gardent leurs droits.
     (editing &&
@@ -192,7 +205,13 @@ export default async function OrderPage({
         lastFlowMonth: optionSummary.lastFlowMonth,
         disabled:
           shareCents > remainingCents ||
-          (finishing && currentPct !== null && pct <= currentPct),
+          // « Ne peut que croître » uniquement sur une affaire
+          // OUVERTE : close par remplissage, le joueur peut
+          // redescendre (correctif 03/12).
+          (finishing &&
+            deal.status === "OPEN" &&
+            currentPct !== null &&
+            pct <= currentPct),
       };
     }
   );
@@ -249,7 +268,9 @@ export default async function OrderPage({
             ? ` · votre position actuelle : ${currentPct} %`
             : ""}
           {finishing && currentPct !== null
-            ? ` · position engagée à l'étape ${ownPosition!.takenAtStep + 1} (${currentPct} %) : augmentez-la pour finir l'affaire, vous ne payez que le complément`
+            ? fermeeParRemplissage
+              ? ` · affaire close à 100 % par vos soins : ajustez votre part (la baisser rouvre l'affaire), l'étape n'est pas encore validée`
+              : ` · position engagée à l'étape ${ownPosition!.takenAtStep + 1} (${currentPct} %) : augmentez-la pour finir l'affaire, vous ne payez que le complément`
             : ""}
         </div>
       </div>
@@ -262,6 +283,7 @@ export default async function OrderPage({
         currentPct={currentPct}
         editing={editing}
         finishing={finishing}
+        adjusting={finishing && fermeeParRemplissage}
         alreadyPaidCents={debited}
         bottomLinks={
           <>
