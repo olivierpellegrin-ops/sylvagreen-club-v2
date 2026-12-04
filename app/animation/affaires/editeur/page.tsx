@@ -52,9 +52,10 @@ export default async function EditeurPage({
 
   // Mode édition / duplication : la carte d'identité, le calibrage et
   // le script d'événements de l'affaire source préremplissent
-  // l'éditeur. L'édition n'est possible que pour une affaire pas
-  // encore passée (PROGRAMMED) ; la duplication accepte toute
-  // affaire de la session (elle crée une affaire neuve).
+  // l'éditeur. L'édition est possible pour une affaire PROGRAMMÉE ou
+  // OUVERTE sans souscription (retour Olivier 04/12 : les affaires de
+  // départ restent éditables, reset compris) ; la duplication
+  // accepte toute affaire de la session (elle crée une affaire neuve).
   if (editId === null && duplicateId === null) {
     return (
       <EditorForm
@@ -70,15 +71,23 @@ export default async function EditeurPage({
   }
   const deal = await prisma.deal.findUnique({
     where: { id: sourceId },
-    include: { events: true },
+    include: {
+      events: true,
+      _count: { select: { positions: true, cashTransactions: true } },
+    },
   });
   if (!deal || deal.sessionId !== clubSession.id) {
     redirect("/animation/affaires");
   }
-  if (editId !== null && deal.status !== "PROGRAMMED") {
-    // Affaire déjà passée : des positions vivent dessus, son
+  const editable =
+    deal.status === "PROGRAMMED" ||
+    (deal.status === "OPEN" &&
+      deal._count.positions === 0 &&
+      deal._count.cashTransactions === 0);
+  if (editId !== null && !editable) {
+    // Affaire vivante : des joueurs y ont pris position, son
     // échéancier ne se réécrit plus (le bouton Éditer du backoffice
-    // ne propose que les affaires programmées : garde de cohérence).
+    // propose les mêmes affaires : garde de cohérence).
     redirect("/animation/affaires");
   }
 

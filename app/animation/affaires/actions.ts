@@ -182,16 +182,22 @@ export async function createDealAction(formData: FormData): Promise<void> {
   redirect("/animation/affaires");
 }
 
-// Édition d'une affaire PROGRAMMÉE (passe S10n, retour d'Olivier :
+// Édition d'une affaire éditable (passe S10n, retour d'Olivier :
 // « les affaires doivent pouvoir être éditées si elles ne sont pas
-// encore passées ») : tant qu'une affaire n'est pas apparue au
-// catalogue, l'animateur peut corriger sa carte d'identité, son
-// calibrage et son script d'événements depuis l'éditeur prérempli
-// (?id=…). L'échéancier standard est REGENERÉ (le calibrage change
-// les acomptes et les loyers) et les événements sont REMPLACÉS.
-// Une affaire déjà passée (OPEN, CLOSED) garde son échéancier : des
-// positions vivent dessus, le réécrire réécrirait l'histoire du
-// journal de trésorerie.
+// encore passées » ; élargi 04/12 : « les affaires de départ doivent
+// rester modifiables, quoi qu'il arrive ») : tant qu'aucun joueur
+// n'a pris position dessus, l'animateur peut corriger sa carte
+// d'identité, son calibrage et son script d'événements depuis
+// l'éditeur prérempli (?id=…). Sont éditables : une affaire
+// PROGRAMMÉE (pas encore apparue) et une affaire OUVERTE sans
+// position ni écriture de trésorerie — les affaires de départ
+// (appearAtStep 0) restent OPEN après un reset, elles doivent
+// rester corrigeables en toute période du jeu. L'échéancier
+// standard est REGENERÉ (le calibrage change les acomptes et les
+// loyers) et les événements sont REMPLACÉS. Une affaire où des
+// positions vivent (OPEN souscrite, CLOSED, LOST) garde son
+// échéancier : le réécrire réécrirait l'histoire du journal de
+// trésorerie.
 export async function updateDealAction(
   dealId: string,
   formData: FormData
@@ -253,9 +259,28 @@ export async function updateDealAction(
     if (!deal || deal.sessionId !== sessionId) {
       throw new Error("Affaire inconnue dans cette session.");
     }
-    if (deal.status !== "PROGRAMMED") {
+    // Retour Olivier 04/12 : une affaire OUVERTE sans aucune position
+    // ni écriture de trésorerie reste éditable — les affaires de
+    // départ (appearAtStep 0) sinon restaient inéditables en toute
+    // période du jeu, le reset les laissant OPEN. Dès qu'un joueur y
+    // souscrit, l'échéancier ne se réécrit plus (le journal fait
+    // foi) ; les affaires closes ou perdues restent figées.
+    let positionsCount = 0;
+    let transactionsCount = 0;
+    if (deal.status === "OPEN") {
+      positionsCount = await tx.position.count({ where: { dealId: deal.id } });
+      transactionsCount = await tx.cashTransaction.count({
+        where: { dealId: deal.id },
+      });
+    }
+    const editable =
+      deal.status === "PROGRAMMED" ||
+      (deal.status === "OPEN" &&
+        positionsCount === 0 &&
+        transactionsCount === 0);
+    if (!editable) {
       throw new Error(
-        "Seule une affaire pas encore passée (programmée) peut être éditée."
+        "Seule une affaire sans souscription vivante peut être éditée : des joueurs y ont déjà pris position."
       );
     }
     const openStep = await tx.sessionStep.findFirst({
@@ -287,8 +312,8 @@ export async function updateDealAction(
       },
     });
     // Échéancier regénéré et script d'événements remplacé : une
-    // affaire programmée n'a ni positions ni journal, tout peut être
-    // réécrit sans toucher à l'histoire.
+    // affaire éditable n'a ni position ni écriture de trésorerie,
+    // tout peut être réécrit sans toucher à l'histoire.
     await tx.scheduleEntry.deleteMany({ where: { dealId: deal.id } });
     await tx.scheduleEntry.createMany({
       data: schedule.map((entry) => ({ ...entry, dealId: deal.id })),
