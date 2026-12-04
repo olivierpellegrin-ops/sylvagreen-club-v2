@@ -71,6 +71,9 @@ interface PositionBlock {
   badgeClass: string;
   isCoupDeCoeur: boolean;
   investedCents: number;
+  // Part du joueur dans l'affaire, en pourcentage (retour Olivier
+  // 04/12 : visible sur chaque bloc, à côté du badge produit).
+  partPct: number;
   // Avancement de l'affaire au présent simulé, en pourcentage de sa
   // durée totale (échéancier transformé par les événements révélés).
   progressPercent: number;
@@ -368,6 +371,23 @@ export default async function PortefeuillePage() {
         : Math.min(100, Math.round((nowRelatif / dureeTotale) * 100));
 
     const encaisse = encaisseParAffaire.get(deal.id) ?? 0;
+    // Part du joueur dans l'affaire (retour Olivier 04/12) : le
+    // pourcentage souscrit, affiché à côté du badge produit.
+    const partPct =
+      deal.targetAmountCents > 0
+        ? Math.round((position.investedCents / deal.targetAmountCents) * 100)
+        : 0;
+    // Gains encaissés du joueur sur CETTE affaire au présent simulé
+    // (règle v6 : recettes échues en entier, closing net de la
+    // souscription) : même définition que le KPI, par position —
+    // c'est le gain réellement encaissé avec son pourcentage, à
+    // confronter au potentiel du bloc.
+    const gainsEncaissesPosition = positionGainsCents(
+      fluxParPosition.get(position.id) ?? [],
+      position.investedCents,
+      nowMonth,
+      nowMonth >= HORIZON_MONTHS
+    );
     // Potentiel NET du capital engagé (passe S10p) : même définition
     // que le KPI « Gains potentiels » — les flux futurs rendent le
     // capital en même temps que les gains, le brut (+282 620 sur la
@@ -446,12 +466,24 @@ export default async function PortefeuillePage() {
         Math.max(0, position.investedCents - encaisse)
       )} (perdue)`;
     } else if (position.status === "CLOSED") {
+      // Affaire soldée : le gain encaissé est le mot de la fin, le
+      // potentiel est derrière elle.
       const net = encaisse - position.investedCents;
       gainClass = net >= 0 ? "up" : "down";
-      gainLabel = net >= 0 ? `+${euros(net)}` : `−${euros(-net)}`;
+      gainLabel =
+        net >= 0
+          ? `encaissé +${euros(net)}`
+          : `encaissé −${euros(-net)}`;
     } else if (potentielNet > 0) {
+      // Retour Olivier 04/12 : « potentiel » puis « encaissé », le
+      // gain déjà réalisé par le joueur avec sa part, côté à côté.
       gainClass = "up";
-      gainLabel = `potentiel +${euros(potentielNet)}`;
+      gainLabel = `potentiel +${euros(potentielNet)} — encaissé +${euros(
+        gainsEncaissesPosition
+      )}`;
+    } else if (gainsEncaissesPosition > 0) {
+      gainClass = "up";
+      gainLabel = `encaissé +${euros(gainsEncaissesPosition)}`;
     }
 
     return {
@@ -461,6 +493,7 @@ export default async function PortefeuillePage() {
       badgeClass: type.badgeClass,
       isCoupDeCoeur: deal.isCoupDeCoeur,
       investedCents: position.investedCents,
+      partPct,
       progressPercent,
       statusLabel,
       statusClass,
@@ -682,6 +715,7 @@ export default async function PortefeuillePage() {
                     <span className={`badge ${block.badgeClass}`}>
                       {block.typeLabel}
                     </span>
+                    <span className="pos-part">— {block.partPct} %</span>
                   </div>
                   <div className="mini-j">
                     <i style={{ width: `${block.progressPercent}%` }} />

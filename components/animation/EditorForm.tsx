@@ -186,13 +186,14 @@ export default function EditorForm({
     [type, targetCents, triPercent, durationMonths]
   );
 
-  // Détail du montage financier (retour Olivier 04/12) : visibilité
-  // directe sur le calcul du crédit — encaissements totaux, gains sur
-  // la durée, taux annuel équivalent — puis échéancier réparti par
-  // périodes de la simulation (fenêtres T0 → T4, puis zone de
-  // résolution 5 → 10 ans, les flux au-delà de l'horizon forment une
-  // ligne dédiée). Tout reprend l'échéancier standard du mini-Gantt :
-  // le détail reflète exactement ce que le moteur calculera en jeu.
+  // Détail du montage financier (retour Olivier 04/12 soir) : vision
+  // BANCAIRE STATIQUE du montage, théorique — ce qui se passe pour CE
+  // type d'investissement, indépendamment de la simulation : les
+  // périodes sont comptées depuis le DÉMARRAGE du montage (pas du
+  // jalon d'apparition), les montants sont ceux de l'AFFAIRE (pas de
+  // la part d'un joueur), et le script d'événements n'entre pas en
+  // compte. L'animateur confrontera ensuite, en séance, les gains
+  // encaissés réalisés à cet échéancier théorique.
   const detail = useMemo(() => {
     if (schedule.length === 0) return null;
     const souscriptionCents = schedule
@@ -211,10 +212,10 @@ export default function EditorForm({
       souscriptionCents > 0
         ? Math.round((gainsCents / souscriptionCents) * 1000) / 10
         : 0;
-    // Fenêtres en mois SIMULÉS depuis l'origine de la session : les
-    // flux de l'échéancier sont relatifs au jalon d'apparition, on
-    // les replace donc sur l'axe T0 → T4 de la session.
-    const origin = appearAtStep * stepDurationMonths;
+    // Fenêtres THÉORIQUES depuis l'origine du montage : jalons T0 → T4
+    // au pas de la session, puis zone de résolution 5 → 10 ans. Les
+    // acomptes (décaissés par le club) n'apparaissent pas : la table
+    // ne montre que les gains encaissés par période.
     const fenetres = [
       ...[0, 1, 2, 3, 4].map((n) => ({
         key: `T${n}`,
@@ -230,45 +231,29 @@ export default function EditorForm({
       },
     ];
     const periodes = fenetres.map((fenetre) => {
-      const dans = (entry: { monthIndex: number }) => {
-        const mois = origin + entry.monthIndex;
-        return mois >= fenetre.from && mois < fenetre.to;
-      };
-      const verceCents = schedule
-        .filter((entry) => entry.phase === "ACOMPTE" && dans(entry))
-        .reduce((sum, entry) => sum + entry.amountCents, 0);
+      const dans = (entry: { monthIndex: number }) =>
+        entry.monthIndex >= fenetre.from && entry.monthIndex < fenetre.to;
       const encaisseCents = schedule
         .filter((entry) => entry.phase !== "ACOMPTE" && dans(entry))
         .reduce((sum, entry) => sum + entry.amountCents, 0);
       return {
         key: fenetre.key,
         label: fenetre.label,
-        verceCents,
         encaisseCents,
-        netCents: encaisseCents - verceCents,
       };
     });
     // Flux au-delà de l'horizon des 10 ans (montages longs) : une
     // ligne dédiée pour que le total reste exact.
     const auDelaCents = schedule
       .filter(
-        (entry) =>
-          entry.phase !== "ACOMPTE" && origin + entry.monthIndex >= 120
+        (entry) => entry.phase !== "ACOMPTE" && entry.monthIndex >= 120
       )
       .reduce((sum, entry) => sum + entry.amountCents, 0);
-    const auDelaVerceCents = schedule
-      .filter(
-        (entry) =>
-          entry.phase === "ACOMPTE" && origin + entry.monthIndex >= 120
-      )
-      .reduce((sum, entry) => sum + entry.amountCents, 0);
-    if (auDelaCents > 0 || auDelaVerceCents > 0) {
+    if (auDelaCents > 0) {
       periodes.push({
         key: "au-dela",
         label: "Au-delà de 10 ans",
-        verceCents: auDelaVerceCents,
         encaisseCents: auDelaCents,
-        netCents: auDelaCents - auDelaVerceCents,
       });
     }
     return {
@@ -279,7 +264,7 @@ export default function EditorForm({
       gainPct,
       periodes,
     };
-  }, [schedule, appearAtStep, stepDurationMonths, durationMonths]);
+  }, [schedule, stepDurationMonths, durationMonths]);
 
   // Pistes du mini-Gantt, calculées depuis l'échéancier standard.
   const pistes = useMemo<Piste[]>(() => {
@@ -592,9 +577,7 @@ export default function EditorForm({
                   <thead>
                     <tr>
                       <th>Période</th>
-                      <th className="r">Encaissé</th>
-                      <th className="r">Versé</th>
-                      <th className="r">Gains nets</th>
+                      <th className="r">Gains encaissés</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -606,28 +589,18 @@ export default function EditorForm({
                             ? euros(periode.encaisseCents)
                             : "—"}
                         </td>
-                        <td className="r">
-                          {periode.verceCents > 0
-                            ? euros(periode.verceCents)
-                            : "—"}
-                        </td>
-                        <td className="r">
-                          {periode.netCents === 0
-                            ? "—"
-                            : periode.netCents > 0
-                              ? euros(periode.netCents)
-                              : `-${euros(-periode.netCents)}`}
-                        </td>
                       </tr>
                     ))}
                     <tr className="total">
                       <td>Total</td>
                       <td className="r">{euros(detail.encaissementsCents)}</td>
-                      <td className="r">{euros(detail.souscriptionCents)}</td>
-                      <td className="r">{euros(detail.gainsCents)}</td>
                     </tr>
                   </tbody>
                 </table>
+                <p className="muted small" style={{ margin: "6px 0 0" }}>
+                  Montage théorique : périodes comptées depuis le démarrage
+                  du montage, hors aléas et hors événements du script.
+                </p>
               </>
             ) : (
               <p className="muted small" style={{ margin: "6px 0 0" }}>
