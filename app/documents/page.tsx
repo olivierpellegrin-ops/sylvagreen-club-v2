@@ -244,27 +244,6 @@ export default async function DocumentsPage() {
           </p>
         </div>
       </div>
-
-      <div className="card">
-        <h2 className="card-t">Reportings de session &amp; PDF</h2>
-        <p className="muted" style={{ margin: "0 0 4px" }}>
-          Guide du jeu, confirmations d&apos;ordre, reportings d&apos;étape
-          et bilan de fin de partie sont consultables à l&apos;écran. Leur
-          envoi par email et leur téléchargement en PDF arriveront avec la
-          brique T1 (envois email).
-        </p>
-        <div className="doc-actions">
-          <button className="pbtn" disabled>
-            Guide du jeu — PDF
-          </button>
-          <button className="pbtn" disabled>
-            Reporting de la dernière étape — PDF
-          </button>
-          <button className="pbtn" disabled>
-            Bilan de fin de partie — PDF
-          </button>
-        </div>
-      </div>
     </PlayerShell>
   );
 }

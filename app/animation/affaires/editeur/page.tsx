@@ -37,7 +37,7 @@ export default async function EditeurPage({
 
   const clubSession = await prisma.clubSession.findUnique({
     where: { id: session.user.sessionId },
-    select: { id: true },
+    select: { id: true, stepDurationMonths: true },
   });
   if (!clubSession) {
     redirect("/login");
@@ -56,7 +56,12 @@ export default async function EditeurPage({
   // encore passée (PROGRAMMED) ; la duplication accepte toute
   // affaire de la session (elle crée une affaire neuve).
   if (editId === null && duplicateId === null) {
-    return <EditorForm action={createDealAction} />;
+    return (
+      <EditorForm
+        action={createDealAction}
+        stepDurationMonths={clubSession.stepDurationMonths}
+      />
+    );
   }
 
   const sourceId = editId ?? duplicateId;
@@ -122,6 +127,7 @@ export default async function EditeurPage({
         initial={initial}
         subtitle={`Éditeur d'affaires — ${deal.name}`}
         submitLabel="Enregistrer les modifications"
+        stepDurationMonths={clubSession.stepDurationMonths}
       />
     );
   }
@@ -132,6 +138,7 @@ export default async function EditeurPage({
       initial={initial}
       subtitle={`Éditeur d'affaires — copie de ${deal.name}`}
       submitLabel="Créer la copie"
+      stepDurationMonths={clubSession.stepDurationMonths}
     />
   );
 }

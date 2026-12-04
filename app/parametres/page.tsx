@@ -189,8 +189,7 @@ export default async function ParametresPage() {
         <p className="muted small" style={{ margin: "10px 0 0" }}>
           D&apos;autres paramètres seront ajoutés au fil des versions
           (affichage, confidentialité du prénom dans les classements,
-          etc.). Les envois email partiront avec la brique T1 ; les
-          notifications SMS attendent le mode actif.
+          etc.).
         </p>
         <p className="muted small" style={{ margin: "6px 0 0" }}>
           Simulation pédagogique · montants fictifs · aucune donnée

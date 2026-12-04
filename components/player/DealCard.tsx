@@ -106,23 +106,17 @@ export default function DealCard({
       </div>
       <div className="deal-actions" style={{ textAlign: "right" }}>
         {complete || deal.status === "CLOSED" ? (
-          <>
-            <span className="deal-closed-label">Affaire close</span>{" "}
-            <Link className="deal-link" href={`/affaires/${deal.id}`}>
-              voir la fiche
-            </Link>
-          </>
+          <Link className="deal-closed-btn" href={`/affaires/${deal.id}`}>
+            Affaire close · voir la fiche
+          </Link>
         ) : deal.status === "SCENARIO_RUNNING" ? (
-          <>
-            <span className="deal-closed-label">Scénario en cours</span>{" "}
-            <Link className="deal-link" href={`/affaires/${deal.id}`}>
-              voir la fiche
-            </Link>
-          </>
+          <Link className="deal-closed-btn" href={`/affaires/${deal.id}`}>
+            Scénario en cours · voir la fiche
+          </Link>
         ) : deal.status === "OPEN" ? (
           positionTaken ? (
             <Link className="deal-taken" href={`/affaires/${deal.id}`}>
-              ✓ Position prise — voir la fiche
+              ✓ Position prise · voir la fiche
             </Link>
           ) : (
             <Link className="pbtn" href={`/affaires/${deal.id}`}>

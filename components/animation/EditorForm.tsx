@@ -108,6 +108,7 @@ export default function EditorForm({
   initial,
   subtitle,
   submitLabel,
+  stepDurationMonths = 18,
 }: {
   action: (formData: FormData) => Promise<void>;
   // Valeurs de préremplissage (édition / duplication) ; omises =
@@ -117,6 +118,9 @@ export default function EditorForm({
   subtitle?: string;
   // Libellé du bouton de soumission selon le mode.
   submitLabel?: string;
+  // Pas de la simulation en mois (stepDurationMonths de la session) :
+  // cadre les fenêtres T0 → T4 du détail du montage financier.
+  stepDurationMonths?: number;
 }) {
   // Brouillon de démonstration prérempli (maquette BO-10) :
   // l'animateur repart d'une carte crédible et ajuste tout.
@@ -130,6 +134,11 @@ export default function EditorForm({
     initial?.durationMonths ?? 60
   );
   const [triPercent, setTriPercent] = useState(initial?.expectedTriPercent ?? 11.8);
+  // Apparition au catalogue : contrôlée pour recalculer le détail du
+  // montage financier en direct quand l'animateur change de jalon.
+  const [appearAtStep, setAppearAtStep] = useState(
+    initial?.appearAtStep ?? 1
+  );
   const [events, setEvents] = useState<EventDraft[]>(() => {
     if (initial) {
       const drafts = initial.events.slice(0, 3).map((event) => ({ ...event }));
@@ -176,6 +185,101 @@ export default function EditorForm({
       }),
     [type, targetCents, triPercent, durationMonths]
   );
+
+  // Détail du montage financier (retour Olivier 04/12) : visibilité
+  // directe sur le calcul du crédit — encaissements totaux, gains sur
+  // la durée, taux annuel équivalent — puis échéancier réparti par
+  // périodes de la simulation (fenêtres T0 → T4, puis zone de
+  // résolution 5 → 10 ans, les flux au-delà de l'horizon forment une
+  // ligne dédiée). Tout reprend l'échéancier standard du mini-Gantt :
+  // le détail reflète exactement ce que le moteur calculera en jeu.
+  const detail = useMemo(() => {
+    if (schedule.length === 0) return null;
+    const souscriptionCents = schedule
+      .filter((entry) => entry.phase === "ACOMPTE")
+      .reduce((sum, entry) => sum + entry.amountCents, 0);
+    const encaissementsCents = schedule
+      .filter((entry) => entry.phase !== "ACOMPTE")
+      .reduce((sum, entry) => sum + entry.amountCents, 0);
+    const gainsCents = encaissementsCents - souscriptionCents;
+    const annees = durationMonths / 12;
+    const tauxAnnuel =
+      souscriptionCents > 0 && annees > 0
+        ? Math.round(((gainsCents / souscriptionCents / annees) * 100) * 10) / 10
+        : 0;
+    const gainPct =
+      souscriptionCents > 0
+        ? Math.round((gainsCents / souscriptionCents) * 1000) / 10
+        : 0;
+    // Fenêtres en mois SIMULÉS depuis l'origine de la session : les
+    // flux de l'échéancier sont relatifs au jalon d'apparition, on
+    // les replace donc sur l'axe T0 → T4 de la session.
+    const origin = appearAtStep * stepDurationMonths;
+    const fenetres = [
+      ...[0, 1, 2, 3, 4].map((n) => ({
+        key: `T${n}`,
+        label: `T${n} · mois ${n * stepDurationMonths} à ${(n + 1) * stepDurationMonths - 1}`,
+        from: n * stepDurationMonths,
+        to: (n + 1) * stepDurationMonths,
+      })),
+      {
+        key: "resolution",
+        label: "5 → 10 ans (résolution)",
+        from: 5 * stepDurationMonths,
+        to: 120,
+      },
+    ];
+    const periodes = fenetres.map((fenetre) => {
+      const dans = (entry: { monthIndex: number }) => {
+        const mois = origin + entry.monthIndex;
+        return mois >= fenetre.from && mois < fenetre.to;
+      };
+      const verceCents = schedule
+        .filter((entry) => entry.phase === "ACOMPTE" && dans(entry))
+        .reduce((sum, entry) => sum + entry.amountCents, 0);
+      const encaisseCents = schedule
+        .filter((entry) => entry.phase !== "ACOMPTE" && dans(entry))
+        .reduce((sum, entry) => sum + entry.amountCents, 0);
+      return {
+        key: fenetre.key,
+        label: fenetre.label,
+        verceCents,
+        encaisseCents,
+        netCents: encaisseCents - verceCents,
+      };
+    });
+    // Flux au-delà de l'horizon des 10 ans (montages longs) : une
+    // ligne dédiée pour que le total reste exact.
+    const auDelaCents = schedule
+      .filter(
+        (entry) =>
+          entry.phase !== "ACOMPTE" && origin + entry.monthIndex >= 120
+      )
+      .reduce((sum, entry) => sum + entry.amountCents, 0);
+    const auDelaVerceCents = schedule
+      .filter(
+        (entry) =>
+          entry.phase === "ACOMPTE" && origin + entry.monthIndex >= 120
+      )
+      .reduce((sum, entry) => sum + entry.amountCents, 0);
+    if (auDelaCents > 0 || auDelaVerceCents > 0) {
+      periodes.push({
+        key: "au-dela",
+        label: "Au-delà de 10 ans",
+        verceCents: auDelaVerceCents,
+        encaisseCents: auDelaCents,
+        netCents: auDelaCents - auDelaVerceCents,
+      });
+    }
+    return {
+      souscriptionCents,
+      encaissementsCents,
+      gainsCents,
+      tauxAnnuel,
+      gainPct,
+      periodes,
+    };
+  }, [schedule, appearAtStep, stepDurationMonths, durationMonths]);
 
   // Pistes du mini-Gantt, calculées depuis l'échéancier standard.
   const pistes = useMemo<Piste[]>(() => {
@@ -414,7 +518,10 @@ export default function EditorForm({
               Apparition au catalogue
               <select
                 name="appearAtStep"
-                defaultValue={String(initial?.appearAtStep ?? 1)}
+                value={String(appearAtStep)}
+                onChange={(event) =>
+                  setAppearAtStep(Number(event.target.value))
+                }
               >
                 <option value="0">É1 — départ de session</option>
                 <option value="1">É2 (entrante)</option>
@@ -451,6 +558,84 @@ export default function EditorForm({
                 </tr>
               </tbody>
             </table>
+
+            <h3 className="ed-fin-t">Détail du montage financier</h3>
+            {detail ? (
+              <>
+                <table className="fin-table ed-kv-table">
+                  <tbody>
+                    <tr>
+                      <td>Encaissements totaux</td>
+                      <td className="r">
+                        <b>{euros(detail.encaissementsCents)}</b>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Gains sur la durée (nets de la souscription)</td>
+                      <td className="r">
+                        <b>{euros(detail.gainsCents)}</b>
+                        {" "}({detail.gainPct} % du souscrit)
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>Taux annuel du crédit</td>
+                      <td className="r">
+                        <b>{detail.tauxAnnuel} %</b>
+                        {type === "CAPITAL" || type === "PRET_PARTICIPATIF"
+                          ? " (= TRI visé)"
+                          : ""}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <table className="fin-table ed-periodes">
+                  <thead>
+                    <tr>
+                      <th>Période</th>
+                      <th className="r">Encaissé</th>
+                      <th className="r">Versé</th>
+                      <th className="r">Gains nets</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detail.periodes.map((periode) => (
+                      <tr key={periode.key}>
+                        <td>{periode.label}</td>
+                        <td className="r">
+                          {periode.encaisseCents > 0
+                            ? euros(periode.encaisseCents)
+                            : "—"}
+                        </td>
+                        <td className="r">
+                          {periode.verceCents > 0
+                            ? euros(periode.verceCents)
+                            : "—"}
+                        </td>
+                        <td className="r">
+                          {periode.netCents === 0
+                            ? "—"
+                            : periode.netCents > 0
+                              ? euros(periode.netCents)
+                              : `-${euros(-periode.netCents)}`}
+                        </td>
+                      </tr>
+                    ))}
+                    <tr className="total">
+                      <td>Total</td>
+                      <td className="r">{euros(detail.encaissementsCents)}</td>
+                      <td className="r">{euros(detail.souscriptionCents)}</td>
+                      <td className="r">{euros(detail.gainsCents)}</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </>
+            ) : (
+              <p className="muted small" style={{ margin: "6px 0 0" }}>
+                Saisissez un montant et une durée pour voir le détail du
+                montage (encaissements, gains, taux annuel, échéancier par
+                période).
+              </p>
+            )}
           </section>
 
           <section className="card">

@@ -569,9 +569,12 @@ export async function takePosition(
       return takeFail("pas-apparue", "Cette affaire n'est pas encore apparue au catalogue.");
     }
     // La règle « ne peut que croître » s'applique sur une affaire
-    // OUVERTE uniquement : sur une affaire close par remplissage, le
-    // joueur peut au contraire redescendre (correctif 03/12).
-    if (finishing && deal.status === "OPEN") {
+    // OUVERTE NON ENCORE COMPLÉTÉE : sur une affaire close par
+    // remplissage (statut CLOSED ou complétée mais pas encore
+    // re-statuée), le joueur peut au contraire redescendre
+    // (correctifs 03/12 puis 04/12 : une affaire ouverte déjà
+    // complète se règle en AJUSTEMENT, sans contrainte croît-seulement).
+    if (finishing && deal.status === "OPEN" && !ajustement) {
       const ownPct =
         deal.targetAmountCents > 0
           ? Math.round((ownPosition!.investedCents / deal.targetAmountCents) * 100)
@@ -607,10 +610,18 @@ export async function takePosition(
     const debited = ownPosition
       ? await debitedSubscriptionCents(membershipId, deal.id, tx)
       : 0;
-    const shareCents =
-      percentage === 0
-        ? debited
-        : Math.round((deal.targetAmountCents * percentage) / 100);
+    // Correctif 04/12 (retour Olivier) : en AJUSTEMENT, le pourcentage
+    // soumis est la part du COMPLÉMENT non validé à conserver, PAS la
+    // part totale de l'affaire. La souscription visée est donc la
+    // souscription ACQUISE (débitée au journal, intouchable) PLUS ce
+    // complément. L'ancien calcul prenait le pourcentage pour la part
+    // totale : au re-clic sur la tranche de 10 % fraîchement libérée
+    // (après un passage à 0 %), le moteur croyait à une baisse sous
+    // la souscription acquise et refusait à tort « souscription-acquise ».
+    const trancheCents = Math.round(
+      (deal.targetAmountCents * percentage) / 100
+    );
+    const shareCents = ajustement ? debited + trancheCents : trancheCents;
     const remainingCents = deal.targetAmountCents - othersCents;
     if (shareCents > remainingCents + SUBSCRIPTION_EPSILON_CENTS) {
       const remainingPct = Math.max(

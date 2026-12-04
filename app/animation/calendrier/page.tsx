@@ -251,14 +251,6 @@ export default async function CalendrierPage() {
         subtitle={`Calendrier des affaires — ${clubSession.name} · préparation du déroulé`}
         actions={
           <>
-            <button
-              type="button"
-              className="bo-btn ghost small"
-              disabled
-              title="Zoom à venir : la trame est calée sur le pas de la simulation (18 mois par jalon)."
-            >
-              Zoom : mois / trimestre / année
-            </button>
             <Link
               href="/animation"
               className="bo-btn small"

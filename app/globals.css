@@ -499,7 +499,10 @@ h1 {
   font: inherit;
   background: var(--sg-green);
   color: #ffffff;
-  border: 0;
+  /* Bordure transparente de la même épaisseur que .pbtn.ghost :
+     les boutons pleins et contourés ont exactement la même
+     hauteur partout (harmonisation 04/12). */
+  border: 1.5px solid transparent;
   border-radius: 10px;
   padding: 13px 22px;
   font-weight: 800;
@@ -513,8 +516,18 @@ h1 {
   cursor: default;
 }
 
+/* Aucun soulignement sur les boutons, y compris au survol et à
+   la prise de focus (retour Olivier 04/12 : un bouton se lit
+   comme un bouton, pas comme un lien texte). */
+
 .pbtn,
-.pbtn:visited {
+.pbtn:visited,
+.pbtn:hover,
+.pbtn:active,
+.pbtn:focus-visible,
+.deal-closed-btn,
+.deal-closed-btn:hover,
+.deal-closed-btn:focus-visible {
   text-decoration: none;
 }
 
@@ -1137,6 +1150,73 @@ h1 {
   color: var(--sg-green);
   font-weight: 700;
   font-size: 12px;
+}
+
+/* Harmonisation des boutons des cartes affaires (retour Olivier
+   04/12) : « Prendre position », « ✓ Position prise · voir la
+   fiche » et « Affaire close · voir la fiche » partagent la même
+   HAUTEUR et la même structure de bouton — un contour visible
+   marque chaque bouton cliquable, aucun soulignement. Code
+   couleur conservé : vert plein = action à faire, vert clair
+   contouré = position déjà prise, gris contouré = affaire close
+   ou scénario en cours. Le badge « deal-taken » de la FICHE
+   affaire garde son style chip d'origine : seuls les boutons des
+   cartes du catalogue sont redimensionnés (scope .deal-actions). */
+
+.deal .deal-actions .pbtn,
+.deal .deal-actions .deal-taken,
+.deal-closed-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 44px;
+  padding: 0 16px;
+  font-size: 13px;
+  font-weight: 800;
+  border-radius: 10px;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.deal .deal-actions .pbtn {
+  background: var(--sg-green);
+  color: #ffffff;
+  /* Contour plus foncé : le bouton plein se lit comme un bouton
+     cliquable, pas comme un pavé de couleur. */
+  border: 2px solid var(--sg-green-dark);
+}
+
+.deal .deal-actions .deal-taken {
+  background: var(--sg-green-light);
+  color: var(--sg-green);
+  border: 2px solid var(--sg-green);
+}
+
+.deal-closed-btn {
+  background: #f1f5f9;
+  color: #64748b;
+  border: 2px solid #94a3b8;
+}
+
+.deal .deal-actions .deal-taken:hover,
+.deal .deal-actions .deal-taken:focus-visible,
+.deal .deal-actions .pbtn:visited,
+.deal .deal-actions .pbtn:hover {
+  text-decoration: none;
+}
+
+/* Mobile : les trois boutons de carte occupent toute la largeur
+   et gardent leur hauteur commune. */
+
+@media (max-width: 960px) {
+  .deal .deal-actions .pbtn,
+  .deal .deal-actions .deal-taken,
+  .deal .deal-actions .deal-closed-btn {
+    display: flex;
+    width: 100%;
+    text-align: center;
+  }
 }
 
 @media (max-width: 960px) {
@@ -2621,6 +2701,33 @@ h1 {
 .ed-kv-table td {
   font-size: 12px;
   padding: 6px 8px;
+}
+
+/* Détail du montage financier (éditeur, retour Olivier 04/12) :
+   échéancier par période T0 → T4 puis 5 → 10 ans, compact pour
+   tenir dans la carte Calibrage. */
+
+.ed-fin-t {
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--sg-gray);
+  margin: 14px 0 6px;
+  font-weight: 700;
+}
+
+.ed-periodes {
+  font-size: 11.5px;
+}
+
+.ed-periodes th,
+.ed-periodes td {
+  padding: 4px 6px;
+  white-space: nowrap;
+}
+
+.ed-periodes td:first-child {
+  white-space: normal;
 }
 
 .ev {
