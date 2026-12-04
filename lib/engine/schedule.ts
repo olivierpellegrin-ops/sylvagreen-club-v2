@@ -3,8 +3,11 @@
 // visé), le moteur propose un échéancier complet sur le même profil
 // que le calibrage de démonstration — acomptes 30/20/20/20/10,
 // loyers d'avancement sur encours débloqué, loyers pleins, option
-// de cession (crédit-bail) ou sortie capitalisée (capital, prêt
-// participatif). L'animateur reste libre d'ajuster ensuite.
+// de cession (crédit-bail), sortie capitalisée à l'échéance
+// (capital) ou remboursement du prêt par échéances MENSUELLES
+// réparties sur toute la durée (prêt participatif, retour Olivier
+// 04/12 : qui dit prêt, dit échéancier). L'animateur reste libre
+// d'ajuster ensuite.
 // Module PUR (aucune dépendance Prisma ni Next), testable.
 
 import type { EngineEntry } from "./types";
@@ -103,31 +106,57 @@ export function buildStandardSchedule(
     return entries;
   }
 
-  // Capital et prêt participatif : souscription (convention moteur
-  // S5 : ACOMPTE = flux de souscription) au mois 0, sortie à
-  // l'échéance. Capital : sortie capitalisée au TRI visé ;
-  // participatif : rémunération linéaire.
+  // Prêt participatif (retour Olivier 04/12) : qui dit prêt, dit
+  // ÉCHÉANCIER — le bénéficiaire rembourse par échéances mensuelles
+  // de M1 au dernier mois de la durée, au lieu d'une sortie unique à
+  // l'échéance. Le total remboursé reste la rémunération linéaire au
+  // TRI visé (même montant que l'ancienne sortie unique) : l'affaire
+  // rapporte exactement autant, mais le club encaisse au fil de
+  // l'eau, période par période — ce que l'animateur vérifiera en
+  // séance. La dernière échéance absorbe l'arrondi pour que le cumul
+  // retombe exactement sur le total.
+  if (type === "PRET_PARTICIPATIF") {
+    entries.push({
+      monthIndex: 0,
+      phase: "ACOMPTE",
+      label: "Souscription du prêt participatif",
+      amountCents: targetAmountCents,
+    });
+    const years = durationMonths / 12;
+    const totalCents = Math.round(
+      targetAmountCents * (1 + (expectedTriPercent / 100) * years)
+    );
+    const mensualiteCents = Math.round(totalCents / durationMonths);
+    for (let month = 1; month <= durationMonths; month++) {
+      entries.push({
+        monthIndex: month,
+        phase: "LOYER",
+        label: "Échéance du prêt participatif",
+        amountCents:
+          month === durationMonths
+            ? totalCents - mensualiteCents * (durationMonths - 1)
+            : mensualiteCents,
+      });
+    }
+    return entries;
+  }
+
+  // Capital : souscription (convention moteur S5 : ACOMPTE = flux de
+  // souscription) au mois 0, sortie capitalisée au TRI visé à
+  // l'échéance — pas de loyers intermédiaires, le montant arrive à
+  // la fin (prise de capital : revente des titres en bloc).
   entries.push({
     monthIndex: 0,
     phase: "ACOMPTE",
-    label:
-      type === "CAPITAL"
-        ? "Souscription de la levée"
-        : "Souscription du prêt participatif",
+    label: "Souscription de la levée",
     amountCents: targetAmountCents,
   });
   const years = durationMonths / 12;
-  const factor =
-    type === "CAPITAL"
-      ? Math.pow(1 + expectedTriPercent / 100, years)
-      : 1 + (expectedTriPercent / 100) * years;
+  const factor = Math.pow(1 + expectedTriPercent / 100, years);
   entries.push({
     monthIndex: durationMonths,
     phase: "SORTIE",
-    label:
-      type === "CAPITAL"
-        ? "Sortie de capital (revente des titres)"
-        : "Remboursement du prêt participatif",
+    label: "Sortie de capital (revente des titres)",
     amountCents: Math.round(targetAmountCents * factor),
   });
   return entries;

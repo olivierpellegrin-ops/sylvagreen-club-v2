@@ -1,7 +1,8 @@
 // Tests du générateur d'échéancier standard de l'éditeur
 // d'affaires (BO-10) : profil crédit-bail calibré sur la
-// démonstration Lesbats, sorties capitalisées (capital) et
-// linéaires (participatif), part de souscripteur à 10 %.
+// démonstration Lesbats, sortie capitalisée (capital), échéances
+// mensuelles au total linéaire (prêt participatif, retour Olivier
+// 04/12), part de souscripteur à 10 %.
 
 import { describe, expect, it } from "vitest";
 
@@ -75,14 +76,31 @@ describe("buildStandardSchedule — capital et participatif", () => {
     expect(entries[1].amountCents).toBeGreaterThan(50_000_000);
   });
 
-  it("participatif : rémunération linéaire sur la durée", () => {
+  it("participatif : échéances mensuelles M1 → échéance, rémunération linéaire cumulée", () => {
     const entries = buildStandardSchedule({
       type: "PRET_PARTICIPATIF",
       targetAmountCents: 10_000_000,
       expectedTriPercent: 8,
       durationMonths: 36,
     });
-    expect(entries[1].amountCents).toBe(Math.round(10_000_000 * 1.24));
+    // Souscription M0 + une échéance par mois, du mois 1 au mois 36.
+    expect(entries).toHaveLength(37);
+    expect(entries[0].phase).toBe("ACOMPTE");
+    expect(entries[0].amountCents).toBe(10_000_000);
+    const echeances = entries.filter((e) => e.phase === "LOYER");
+    expect(echeances).toHaveLength(36);
+    expect(echeances[0].monthIndex).toBe(1);
+    expect(echeances[35].monthIndex).toBe(36);
+    // Le cumul remboursé retombe EXACTEMENT sur la rémunération
+    // linéaire (10 M€ × (1 + 8 % × 3 ans) = 12,4 M€) : la dernière
+    // échéance absorbe l'arrondi.
+    const total = echeances.reduce((sum, e) => sum + e.amountCents, 0);
+    expect(total).toBe(Math.round(10_000_000 * 1.24));
+    // Échéances quasi constantes (10 M€ × 1,24 / 36 ≈ 344 444 c).
+    echeances.slice(0, -1).forEach((e) => {
+      expect(e.amountCents).toBeGreaterThan(340_000);
+      expect(e.amountCents).toBeLessThan(350_000);
+    });
   });
 });
 
