@@ -551,26 +551,28 @@ export default async function DealPage({
                     </PendingButton>
                   </form>
                 ) : null}
-                {finishing ? (
-                  fermeeParRemplissage ? (
-                    <p className="muted small pos-note">
-                      Affaire close à 100 % : votre souscription déjà
-                      validée est acquise. Ajustez votre complément non
-                      validé de 0 % (tout libérer, l&apos;affaire se
-                      rouvre) à son montant actuel, tant que l&apos;étape
-                      n&apos;est pas validée.
-                    </p>
-                  ) : (
-                    <p className="muted small pos-note">
-                      Position prise à l&apos;étape T{myPosition.takenAtStep} :
-                      engagée, elle ne peut que croître — vous ne payez que le
-                      complément, l&apos;historique (acomptes versés, loyers
-                      reçus) reste acquis.
-                    </p>
-                  )
-                ) : null}
               </div>
-            ) : myPosition.takenAtStep === currentStep &&
+            ) : null}
+          </div>
+          {editable && finishing ? (
+            fermeeParRemplissage ? (
+              <p className="muted small pos-note">
+                Affaire close à 100 % : votre souscription déjà
+                validée est acquise. Ajustez votre complément non
+                validé de 0 % (tout libérer, l&apos;affaire se
+                rouvre) à son montant actuel, tant que l&apos;étape
+                n&apos;est pas validée.
+              </p>
+            ) : (
+              <p className="muted small pos-note">
+                Position prise à l&apos;étape T{myPosition.takenAtStep} :
+                engagée, elle ne peut que croître — vous ne payez que le
+                complément, l&apos;historique (acomptes versés, loyers
+                reçus) reste acquis.
+              </p>
+            )
+          ) : !editable ? (
+            myPosition.takenAtStep === currentStep &&
             stepOpen &&
             playerLocked ? (
             <p className="muted small pos-note">
@@ -591,8 +593,8 @@ export default async function DealPage({
               Position engagée : elle est versée au calcul global quand
               l&apos;animateur valide l&apos;étape du club.
             </p>
-          )}
-          </div>
+          )
+          ) : null}
         </div>
       ) : deal.status === "OPEN" &&
         projection !== null &&

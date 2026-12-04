@@ -603,9 +603,13 @@ h1 {
   align-items: center;
 }
 
+/* Retour Olivier 04/12 (soir) : la note de position vit SOUS la
+   ligne Engagement / Prise à l'étape / Statut / boutons — le bouton
+   « Ajuster ma position » reste sur la ligne, à droite du statut,
+   et n'allonge plus la carte. */
 .pos-note {
-  margin: 0 0 0 auto;
-  max-width: 58%;
+  margin: 10px 0 0;
+  line-height: 1.55;
 }
 
 @media (max-width: 960px) {
@@ -1313,6 +1317,14 @@ h1 {
 .pos .t .badge {
   font-size: 9px;
   padding: 1px 6px;
+}
+
+/* Part du joueur dans l'affaire (retour Olivier 04/12) : à côté du
+   badge produit, sans évolution — juste le pourcentage souscrit. */
+.pos .t .pos-part {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--sg-gray);
 }
 
 .star {
@@ -2313,6 +2325,141 @@ h1 {
 
 .bo-body {
   padding: 16px 20px 26px;
+}
+
+/* ------------------------------------------------------------
+   Retour Olivier 04/12 (soir) : le back-office passe À PLAT et
+   s'AÈRE. Plus de carte arrondie avec ombre (comme côté joueur) :
+   bandeau noir pleine largeur, corps occupant la largeur de la
+   page, textes et cartes agrandis pour un usage laptop. Le
+   back-office va croître (simulation puis mode actif) : la
+   hiérarchie reste celle du front-office, bar + corps + cartes.
+   ------------------------------------------------------------ */
+
+.bo-host {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+.bo-frame {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+  font-size: 15px;
+}
+
+.bo-head {
+  padding: 12px 24px;
+}
+
+.bo-logo {
+  font-size: 14.5px;
+}
+
+.bo-logo em {
+  font-size: 12px;
+}
+
+.bo-version {
+  font-size: 11.5px;
+}
+
+.bo-body {
+  padding: 24px 26px 40px;
+}
+
+/* Cartes du back-office : plus d'air. */
+
+.bo-frame .card {
+  padding: 18px 20px;
+  margin-bottom: 18px;
+}
+
+/* Textes du back-office : tailles relevées pour un laptop. */
+
+.bo-frame .card-t {
+  font-size: 12.5px;
+}
+
+.bo-frame .small {
+  font-size: 12px;
+}
+
+.bo-frame .fin-table {
+  font-size: 13.5px;
+}
+
+.bo-frame .fin-table th {
+  font-size: 11px;
+  padding: 5px 9px;
+}
+
+.bo-frame .fin-table td {
+  padding: 8px 9px;
+}
+
+.bo-frame .kv-table {
+  font-size: 14px;
+}
+
+.bo-frame .bo-lines {
+  font-size: 13.5px;
+  line-height: 1.75;
+}
+
+.bo-frame .bo-list,
+.bo-frame .bo-search input,
+.bo-frame .field input,
+.bo-frame .field select {
+  font-size: 13.5px;
+}
+
+/* Éditeur : l'échéancier de périodes reste compact (trois cartes
+   côte à côte), le reste du back-office grandit. */
+
+.bo-frame .ed-periodes {
+  font-size: 12px;
+}
+
+.bo-step {
+  font-size: 13.5px;
+  padding: 12px 18px;
+  margin-bottom: 18px;
+}
+
+.bo-step-count {
+  font-size: 16px;
+}
+
+.bo-btn {
+  font-size: 13.5px;
+  padding: 10px 18px;
+}
+
+.bo-btn.small {
+  font-size: 12.5px;
+  padding: 6px 12px;
+}
+
+.ed-grid,
+.ed-grid3,
+.bo-split,
+.bo3 {
+  gap: 18px;
+}
+
+@media (max-width: 960px) {
+  .bo-head {
+    padding: 10px 14px;
+  }
+
+  .bo-body {
+    padding: 16px 14px 28px;
+  }
 }
 
 /* Bandeau d'étape sombre (maquette .etape) : jalon courant, date
