@@ -186,14 +186,14 @@ export default function EditorForm({
     [type, targetCents, triPercent, durationMonths]
   );
 
-  // Détail du montage financier (retour Olivier 04/12 soir) : vision
-  // BANCAIRE STATIQUE du montage, théorique — ce qui se passe pour CE
-  // type d'investissement, indépendamment de la simulation : les
-  // périodes sont comptées depuis le DÉMARRAGE du montage (pas du
-  // jalon d'apparition), les montants sont ceux de l'AFFAIRE (pas de
-  // la part d'un joueur), et le script d'événements n'entre pas en
-  // compte. L'animateur confrontera ensuite, en séance, les gains
-  // encaissés réalisés à cet échéancier théorique.
+  // Détail du montage financier (retours Olivier 04/12) : vision
+  // BANCAIRE de l'affaire — l'ÉCHÉANCIER GLOBAL des loyers qu'elle
+  // va encaisser, cumulés par période de la simulation (T0 → T4 puis
+  // 5 → 10 ans). Statique au sens : montants de l'AFFAIRE (pas de la
+  // part d'un joueur), hors aléas et hors événements du script. Les
+  // flux sont replacés sur l'axe de la session via le jalon
+  // d'apparition (affaire entrée en T2 = loyers dès la fenêtre T2),
+  // le total des périodes retombe sur les encaissements totaux.
   const detail = useMemo(() => {
     if (schedule.length === 0) return null;
     const souscriptionCents = schedule
@@ -212,10 +212,14 @@ export default function EditorForm({
       souscriptionCents > 0
         ? Math.round((gainsCents / souscriptionCents) * 1000) / 10
         : 0;
-    // Fenêtres THÉORIQUES depuis l'origine du montage : jalons T0 → T4
-    // au pas de la session, puis zone de résolution 5 → 10 ans. Les
+    // Fenêtres de la SIMULATION : jalons T0 → T4 au pas de la session,
+    // puis zone de résolution 5 → 10 ans. L'échéancier est relatif au
+    // montage : chaque flux est replacé sur l'axe de la session via
+    // le jalon d'apparition — si l'affaire commence en T2, ses loyers
+    // commencent dans la fenêtre T2 (règle Olivier 04/12). Les
     // acomptes (décaissés par le club) n'apparaissent pas : la table
-    // ne montre que les gains encaissés par période.
+    // ne montre que les loyers encaissés par période.
+    const origin = appearAtStep * stepDurationMonths;
     const fenetres = [
       ...[0, 1, 2, 3, 4].map((n) => ({
         key: `T${n}`,
@@ -231,8 +235,10 @@ export default function EditorForm({
       },
     ];
     const periodes = fenetres.map((fenetre) => {
-      const dans = (entry: { monthIndex: number }) =>
-        entry.monthIndex >= fenetre.from && entry.monthIndex < fenetre.to;
+      const dans = (entry: { monthIndex: number }) => {
+        const mois = origin + entry.monthIndex;
+        return mois >= fenetre.from && mois < fenetre.to;
+      };
       const encaisseCents = schedule
         .filter((entry) => entry.phase !== "ACOMPTE" && dans(entry))
         .reduce((sum, entry) => sum + entry.amountCents, 0);
@@ -246,7 +252,8 @@ export default function EditorForm({
     // ligne dédiée pour que le total reste exact.
     const auDelaCents = schedule
       .filter(
-        (entry) => entry.phase !== "ACOMPTE" && entry.monthIndex >= 120
+        (entry) =>
+          entry.phase !== "ACOMPTE" && origin + entry.monthIndex >= 120
       )
       .reduce((sum, entry) => sum + entry.amountCents, 0);
     if (auDelaCents > 0) {
@@ -264,7 +271,7 @@ export default function EditorForm({
       gainPct,
       periodes,
     };
-  }, [schedule, stepDurationMonths, durationMonths]);
+  }, [schedule, appearAtStep, stepDurationMonths, durationMonths]);
 
   // Pistes du mini-Gantt, calculées depuis l'échéancier standard.
   const pistes = useMemo<Piste[]>(() => {
@@ -282,7 +289,12 @@ export default function EditorForm({
     const acomptes = extent("ACOMPTE");
     if (acomptes) {
       out.push({
-        label: "Acomptes de fabrication 30/20/20/20/10",
+        label:
+          type === "CREDIT_BAIL"
+            ? "Acomptes de fabrication 30/20/20/20/10"
+            : type === "CAPITAL"
+              ? "Souscription de la levée"
+              : "Souscription du prêt",
         start: acomptes.start,
         end: acomptes.end,
         cls: "ph-fab",
@@ -302,7 +314,10 @@ export default function EditorForm({
     const loyers = extent("LOYER");
     if (loyers) {
       out.push({
-        label: `${loyers.count} loyers pleins`,
+        label:
+          type === "PRET_PARTICIPATIF"
+            ? `${loyers.count} échéances du prêt`
+            : `${loyers.count} loyers pleins`,
         start: loyers.start,
         end: loyers.end,
         cls: "ph-loy",
@@ -577,7 +592,11 @@ export default function EditorForm({
                   <thead>
                     <tr>
                       <th>Période</th>
-                      <th className="r">Gains encaissés</th>
+                      <th className="r">
+                        {type === "CAPITAL"
+                          ? "Encaissements"
+                          : "Loyers encaissés"}
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -598,8 +617,9 @@ export default function EditorForm({
                   </tbody>
                 </table>
                 <p className="muted small" style={{ margin: "6px 0 0" }}>
-                  Montage théorique : périodes comptées depuis le démarrage
-                  du montage, hors aléas et hors événements du script.
+                  Échéancier théorique de l&apos;affaire, replacé depuis son
+                  apparition sur les périodes de la simulation (T0 → T4 puis
+                  5 → 10 ans), hors aléas et hors événements du script.
                 </p>
               </>
             ) : (
