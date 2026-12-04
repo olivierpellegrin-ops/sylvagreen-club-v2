@@ -43,6 +43,10 @@ interface LigneAffaire {
   statut: string;
   statutCls: string;
   programmee: boolean;
+  // Retour Olivier 04/12 : une affaire OUVERTE sans position ni
+  // écriture de trésorerie reste éditable (affaires de départ après
+  // un reset) ; dès qu'un joueur souscrit, l'édition se ferme.
+  editable: boolean;
   // Passe S10l : clôture forcée par l'animateur (affaire ouverte →
   // fermée à son niveau actuel) et réouverture d'une clôturée sous
   // 100 % tant que le jalon n'est pas validé.
@@ -71,6 +75,7 @@ export default async function AffairesPage() {
           positions: {
             select: { membershipId: true, investedCents: true },
           },
+          cashTransactions: { select: { id: true } },
         },
       },
     },
@@ -160,6 +165,11 @@ export default async function AffairesPage() {
       statut,
       statutCls,
       programmee: deal.status === "PROGRAMMED",
+      editable:
+        deal.status === "PROGRAMMED" ||
+        (deal.status === "OPEN" &&
+          deal.positions.length === 0 &&
+          deal.cashTransactions.length === 0),
       fermable: deal.status === "OPEN",
       reouvrable:
         deal.status === "CLOSED" && souscritCents < deal.targetAmountCents,
@@ -369,11 +379,11 @@ export default async function AffairesPage() {
                         </PendingButton>
                       </form>
                     ) : null}
-                    {ligne.programmee ? (
+                    {ligne.editable ? (
                       <Link
                         href={`/animation/affaires/editeur?id=${ligne.id}`}
                         className="bo-btn ghost small"
-                        title="Modifier cette affaire tant qu'elle n'est pas encore passée : calibrage, échéancier et script regénérés."
+                        title="Modifier cette affaire tant qu'aucun joueur n'y a pris position : calibrage, échéancier et script regénérés."
                       >
                         Éditer
                       </Link>
@@ -382,7 +392,7 @@ export default async function AffairesPage() {
                         type="button"
                         className="bo-btn ghost small"
                         disabled
-                        title="Seule une affaire pas encore passée (programmée) peut être éditée : des positions vivent déjà sur les autres."
+                        title="Seule une affaire sans souscription vivante peut être éditée : des joueurs ont déjà pris position sur celle-ci."
                       >
                         Éditer
                       </button>
