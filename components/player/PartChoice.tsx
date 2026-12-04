@@ -116,7 +116,7 @@ export default function PartChoice({
               ? "Ajuster ma part"
               : finishing
                 ? "Compléter ma part"
-                : "Ma part de l&apos;acompte"}
+                : "Ma part de l'acompte"}
         </h3>
         <div className="part-pct">
           {options
@@ -189,8 +189,8 @@ export default function PartChoice({
             <tr>
               <td>
                 {adjusting
-                  ? "Part de l&apos;affaire (après ajustement)"
-                  : "Part de l&apos;affaire"}
+                  ? "Part de l'affaire (après ajustement)"
+                  : "Part de l'affaire"}
               </td>
               <td className="r">
                 <b>

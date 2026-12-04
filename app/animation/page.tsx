@@ -324,16 +324,9 @@ export default async function AnimationPage() {
                           </td>
                           <td>
                             {signal.signalClass === "sig-edit" ||
-                            signal.signalClass === "sig-absent" ? (
-                              <button
-                                type="button"
-                                className="bo-btn ghost small"
-                                disabled
-                                title="Relances individuelles par email : brique T1."
-                              >
-                                Relancer
-                              </button>
-                            ) : null}
+                            signal.signalClass === "sig-absent"
+                              ? "—"
+                              : null}
                           </td>
                         </tr>
                       ))}
@@ -345,8 +338,7 @@ export default async function AnimationPage() {
                 Un joueur confirmé peut éditer ses prises de position puis
                 reconfirmer : la barre de signaux repasse à l&apos;orange le
                 temps de l&apos;édition. Au forçage de fin d&apos;étape, les
-                joueurs absents sont considérés « je passe ». Les relances
-                emails partiront avec la brique T1.
+                joueurs absents sont considérés « je passe ».
               </p>
             </section>
 

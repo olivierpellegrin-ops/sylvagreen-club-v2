@@ -387,13 +387,11 @@ export default async function OrderPage({
       />
 
       <p className="ordre-note">
-        ✉️ L&apos;email de confirmation d&apos;ordre arrive avec la brique T1
-        (emails transactionnels). Vous restez libre de retirer cette
-        position tant que vous ne validez pas vos positions ; une fois
-        validées, reprenez votre jeton avec « Éditer mes positions »
-        dans le bandeau. À la validation de l&apos;étape par
-        l&apos;animateur, vos positions sont gelées pour le calcul
-        global.
+        Vous restez libre de retirer cette position tant que vous ne
+        validez pas vos positions ; une fois validées, reprenez votre
+        jeton avec « Éditer mes positions » dans le bandeau. À la
+        validation de l&apos;étape par l&apos;animateur, vos positions
+        sont gelées pour le calcul global.
       </p>
     </PlayerShell>
   );

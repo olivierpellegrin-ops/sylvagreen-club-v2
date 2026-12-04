@@ -128,8 +128,7 @@ export default async function GuidePage() {
         <p className="muted small" style={{ margin: "12px 0 0" }}>
           Le guide enseigne les catégories de risque, jamais les réponses :
           les scénarios attachés à chaque affaire sont révélés au fil de la
-          simulation. Version PDF du guide, envoyée par email en début de
-          session : brique T1.
+          simulation.
         </p>
       </div>
     </PlayerShell>

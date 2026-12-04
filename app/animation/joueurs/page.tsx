@@ -389,18 +389,6 @@ export default async function JoueursPage({
                         alertes: row.alertes.map((a) => a.label),
                       }}
                     />
-                    {row.alertes.some(
-                      (alerte) => alerte.cls !== "al-soft"
-                    ) ? (
-                      <button
-                        type="button"
-                        className="bo-btn ghost small"
-                        disabled
-                        title="Relances individuelles par email : brique T1."
-                      >
-                        Relancer
-                      </button>
-                    ) : null}
                   </td>
                 </tr>
               ))
@@ -419,8 +407,7 @@ export default async function JoueursPage({
         </table>
         <p className="muted small" style={{ margin: "12px 0 0" }}>
           Le nom d&apos;un joueur ou son bouton Portefeuille ouvrent la
-          consultation de son portefeuille ; les relances individuelles par
-          email arriveront avec la brique T1.
+          consultation de son portefeuille.
         </p>
       </BoShell>
     </main>

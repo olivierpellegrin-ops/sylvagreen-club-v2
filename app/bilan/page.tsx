@@ -271,9 +271,6 @@ export default async function BilanPage() {
       </div>
 
       <div className="ordre-actions">
-        <button type="button" className="pbtn ghost" disabled title="Arrive avec la brique T1 (emails & documents)">
-          Télécharger mon historique (PDF)
-        </button>
         <Link className="pbtn ghost" href="/portefeuille">
           Revoir mon portefeuille
         </Link>
@@ -281,8 +278,7 @@ export default async function BilanPage() {
 
       <p className="ordre-note">
         Simulation pédagogique : montants fictifs, sans valeur contractuelle
-        ni promesse de gain. L&apos;envoi du bilan par email (écran + PDF)
-        arrive avec la brique T1 ; cet écran en est la référence exacte.
+        ni promesse de gain.
       </p>
     </PlayerShell>
   );
